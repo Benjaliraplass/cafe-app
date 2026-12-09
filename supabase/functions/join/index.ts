@@ -8,11 +8,14 @@
 //   pending   -> fue invitado pero nunca abrió el enlace (o el envío falló): se reenvía la invitación.
 //   allowlist -> cliente de Tostado Club: se crea la cuenta y se envía el correo "Te invitaron a Dripo".
 //   invite    -> llegó con el código de un usuario con cupo: igual, y queda invited_by.
-//   waitlist  -> queda en lista de espera.
+//   waitlist  -> queda en lista de espera. Antes se consulta Ventipay en vivo: un suscriptor activo de
+//                Tostado Club que se suscribió después de la última sincronización entra igual (allowlist).
 // El correo de invitación es la plantilla "Invite user" de Supabase y lleva a /nueva-contrasena.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { saveLive } from "../_shared/benefit.ts";
+import { lookupEmail, ventipayKey } from "../_shared/ventipay.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -52,12 +55,27 @@ Deno.serve(async (req: Request) => {
   if (!url || !key) return json({ ok: false, error: "Función sin configurar" }, 500);
   const admin = createClient(url, key, { auth: { persistSession: false } });
 
-  const { data, error } = await admin.rpc("join_decision", { p_email: email, p_ref: ref });
-  if (error) {
-    console.error("join_decision", error.message);
-    return json({ ok: false, error: "No pudimos procesar tu correo. Intenta de nuevo." }, 500);
+  const decide = async () => {
+    const { data, error } = await admin.rpc("join_decision", { p_email: email, p_ref: ref });
+    if (error) console.error("join_decision", error.message);
+    return error ? null : (Array.isArray(data) ? data[0] : data) ?? {};
+  };
+  let row = await decide();
+  if (!row) return json({ ok: false, error: "No pudimos procesar tu correo. Intenta de nuevo." }, 500);
+
+  // Suscriptor de Tostado Club que aún no llega por la sincronización: consulta en vivo.
+  const vKey = ventipayKey();
+  if (row.status === "waitlist" && vKey) {
+    try {
+      const live = await lookupEmail(vKey, email);
+      if (live.status === "active") {
+        await saveLive(admin, live);
+        row = (await decide()) ?? row;
+      }
+    } catch (e) {
+      console.error("join: Ventipay en vivo", e instanceof Error ? e.message : e);
+    }
   }
-  const row = Array.isArray(data) ? data[0] : data;
   const status = row?.status as string | undefined;
   const inviter = (row?.inviter as string | null) ?? null;
 
