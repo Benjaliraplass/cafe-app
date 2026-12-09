@@ -160,3 +160,27 @@ export const RULE_PRESETS: { key: string; label: string; rule: Pick<BenefitRule,
   { key: 'weekday', label: 'Un día de la semana', rule: { weekdays: [3], occurrences: [] } },
   { key: 'first-weekend', label: 'Primer fin de semana del mes', rule: { weekdays: [6, 7], occurrences: [1] } },
 ]
+
+/**
+ * Espejo en el cliente de `benefit_rule_allows` (SQL). Solo para vistas previas: la validación real es del servidor.
+ * Ocurrencia = (día - 1) / 7 + 1, igual que en la base.
+ */
+export function ruleAllows(day: string, rule: BenefitRule): boolean {
+  const { y, m, d } = parseDay(day)
+  if (rule.starts_on && day < rule.starts_on) return false
+  if (rule.ends_on && day > rule.ends_on) return false
+  const isoDow = ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7) + 1
+  if (rule.weekdays.length && !rule.weekdays.includes(isoDow)) return false
+  if (rule.occurrences.length && !rule.occurrences.includes(Math.floor((d - 1) / 7) + 1)) return false
+  return true
+}
+
+/** Primer día válido después de `day` (hasta 400 días), o null. */
+export function nextAllowed(day: string, rule: BenefitRule): string | null {
+  const { y, m, d } = parseDay(day)
+  for (let i = 1; i <= 400; i++) {
+    const s = new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10)
+    if (ruleAllows(s, rule)) return s
+  }
+  return null
+}

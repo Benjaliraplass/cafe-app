@@ -1,4 +1,5 @@
 // Solo en desarrollo: previsualiza las vistas con datos de ejemplo sin iniciar sesión.
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { Cafe, CoffeeLog, FeaturedRecipe, RecipeData } from '@/lib/types'
 import { ExploreView } from '@/pages/Explore'
@@ -28,7 +29,9 @@ import { OriginStoryView } from '@/components/OriginStory'
 import { MiCafeView } from '@/pages/MiCafe'
 import { BaristaView, type BaristaPhase } from '@/pages/Barista'
 import { RulePreview } from '@/components/AdminBenefits'
-import type { BaristaResult, BenefitState, BenefitStatus } from '@/lib/benefit'
+import { nextAllowed, ruleAllows, ruleText, RULE_PRESETS, type BaristaResult, type BenefitRule, type BenefitState, type BenefitStatus } from '@/lib/benefit'
+import { Chip } from '@/components/ui/chip'
+import { Input } from '@/components/ui/input'
 import type { OriginNote } from '@/lib/types'
 
 const roaster = { id: 'r1', name: 'Asunto Coffee Roasters', slug: 'asunto', country: 'Chile', city: 'Santiago', website: null, instagram: null }
@@ -182,6 +185,7 @@ export function Preview() {
           />
         )}
         {/* Mi café: &state=available|redeemed|not_today|no_subscription|inactive_subscription|unavailable, &offline, &loading */}
+        {v === 'micafe-fecha' && <MiCafeFecha />}
         {v === 'micafe' && <MiCafeView status={sp.has('loading') ? null : benefitSample((sp.get('state') as BenefitState) ?? 'available')} online={!sp.has('offline')} qrFresh error={null} onRetry={() => {}} />}
         {v === 'rule' && (
           <div className="px-6 pt-6">
@@ -216,8 +220,57 @@ export function Preview() {
         )}
       </main>
       {probe}
-      <BottomNav activeTo={v === 'profile' ? '/profile' : v === 'scan' ? '/scan' : v === 'explore' ? '/explore' : v === 'inicio' || v === 'featured' || v === 'coffee' || v === 'micafe' ? '/' : '/logs'} />
+      <BottomNav activeTo={v === 'profile' ? '/profile' : v === 'scan' ? '/scan' : v === 'explore' ? '/explore' : v === 'inicio' || v === 'featured' || v === 'coffee' || v.startsWith('micafe') ? '/' : '/logs'} />
     </div>
+  )
+}
+
+/**
+ * /preview?v=micafe-fecha: elegir una fecha y una regla y ver qué muestra Mi café ese día.
+ * Usa el espejo de la regla en el cliente (ruleAllows); la decisión real la toma benefit_evaluate en la base.
+ */
+function MiCafeFecha() {
+  const [day, setDay] = useState('2026-12-09')
+  const [preset, setPreset] = useState('miercoles')
+  const [redeemed, setRedeemed] = useState(false)
+  const rules: Record<string, { label: string; rule: BenefitRule }> = {
+    todos: { label: 'Todos los días', rule: { ...RULE_PRESETS[0].rule, starts_on: null, ends_on: null } },
+    miercoles: { label: 'Solo miércoles', rule: { weekdays: [3], occurrences: [], starts_on: null, ends_on: null } },
+    finde: { label: 'Primer fin de semana', rule: { ...RULE_PRESETS[2].rule, starts_on: null, ends_on: null } },
+  }
+  const rule = rules[preset].rule
+  const allowed = ruleAllows(day, rule)
+  const state: BenefitState = redeemed ? 'redeemed' : allowed ? 'available' : 'not_today'
+  const base = benefitSample(state === 'not_today' ? 'not_today' : state)
+  const status: BenefitStatus = {
+    ...base,
+    period: day.slice(0, 7),
+    today: day,
+    next_date: state === 'not_today' ? nextAllowed(day, rule) : null,
+    benefit: { ...base.benefit!, ...rule },
+    qr_url: state === 'available' ? benefitSample('available').qr_url : undefined,
+  }
+  return (
+    <>
+      <div className="mx-4 mt-3 flex flex-col gap-3 rounded-2xl border border-dashed border-border-strong p-3">
+        <span className="eyebrow text-[10px]">Simulación · solo en desarrollo</span>
+        <Input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(rules).map(([k, r]) => (
+            <Chip key={k} active={preset === k} onClick={() => setPreset(k)}>
+              {r.label}
+            </Chip>
+          ))}
+          <Chip active={redeemed} onClick={() => setRedeemed(!redeemed)}>
+            Ya canjeó este mes
+          </Chip>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          Regla: {ruleText(rule)} · {allowed ? 'ese día aplica' : 'ese día no aplica'}
+        </span>
+      </div>
+      <MiCafeView status={status} online qrFresh error={null} onRetry={() => {}} />
+    </>
   )
 }
 
