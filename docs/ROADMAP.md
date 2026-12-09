@@ -276,10 +276,10 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Pruebas SQL (regla de días, mes en Santiago la noche del último día, límite mensual, confirmación doble, vencimientos, login con bloqueo), corridas en una transacción que se deshace
 - [x] Edge Functions `benefit`, `venue`, `ventipay-sync` y consulta en vivo en `join`
 - [x] Mi café, pantalla del barista (`/barista`), Admin → Café gratis, tarjeta en Inicio y fila en Perfil, eventos
-- [ ] Con OK de Benjamín: aplicar las dos migraciones en producción y desplegar las funciones
+- [x] Migraciones aplicadas en producción (2026-12-09, versiones 20261209201651 y siguiente) y funciones `benefit`, `venue`, `ventipay-sync` y `join` desplegadas; cron `ventipay-sync` programado
 - [ ] Secrets en Supabase: `VENTIPAY_API_KEY` y `BENEFIT_QR_SECRET` (mín. 32 caracteres)
 - [ ] Primera sincronización y revisar el resumen en Admin
-- [ ] Cargar dirección y contraseña de Below MUT en Admin; probar el flujo completo en el local
+- [ ] Cargar dirección y contraseña de Below MUT en Admin; probar el flujo completo en el local (incluye tocar "Entregar café" en dos teléfonos a la vez: debe quedar un solo canje)
 - [ ] Encender el beneficio (Admin → Café gratis → Activo) el día del lanzamiento
 
 ## Backlog / ideas
