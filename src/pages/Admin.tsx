@@ -26,8 +26,9 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { CountrySelect, ErrorBox, Eyebrow, Field, Photo, SectionTitle, Spinner, Title } from '@/components/primitives'
 import { AdminMetrics } from '@/components/AdminMetrics'
+import { AdminBenefits } from '@/components/AdminBenefits'
 
-type Tab = 'metricas' | 'recetas' | 'cafes' | 'cafeterias'
+type Tab = 'metricas' | 'recetas' | 'cafes' | 'cafeterias' | 'beneficio'
 
 export function Admin() {
   const { user, profile, isAdmin } = useAuth()
@@ -61,11 +62,15 @@ export function Admin() {
         <Chip active={tab === 'cafeterias'} onClick={() => setTab('cafeterias')}>
           Cafeterías
         </Chip>
+        <Chip active={tab === 'beneficio'} onClick={() => setTab('beneficio')}>
+          Café gratis
+        </Chip>
       </div>
       {tab === 'metricas' && <AdminMetrics />}
       {tab === 'recetas' && <FeaturedAdmin userId={user.id} />}
       {tab === 'cafes' && <CatalogAdmin userId={user.id} />}
       {tab === 'cafeterias' && <CafesAdmin userId={user.id} />}
+      {tab === 'beneficio' && <AdminBenefits />}
     </div>
   )
 }

@@ -49,6 +49,10 @@ export type EventName =
   | 'landing_cta_clicked'
   | 'origin_viewed'
   | 'origin_source_clicked'
+  | 'benefit_viewed'
+  | 'benefit_qr_shown'
+  | 'benefit_scanned'
+  | 'benefit_redeemed'
 
 export type EventProps = Record<string, string | number | boolean | null | undefined>
 
