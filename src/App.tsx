@@ -19,6 +19,8 @@ const Admin = lazy(() => import('@/pages/Admin').then((m) => ({ default: m.Admin
 const DesktopGate = lazy(() => import('@/pages/DesktopGate').then((m) => ({ default: m.DesktopGate })))
 // Landing pública (sin sesión en `/`): aparte, así quien ya tiene sesión nunca la descarga.
 const Landing = lazy(() => import('@/pages/Landing').then((m) => ({ default: m.Landing })))
+// Pantalla del barista: aparte (lleva el lector de QR).
+const Barista = lazy(() => import('@/pages/Barista').then((m) => ({ default: m.Barista })))
 import { Recipes } from '@/pages/Recipes'
 import { Profile } from '@/pages/Profile'
 import { FeaturedList, FeaturedRecipePage } from '@/pages/FeaturedRecipe'
@@ -27,6 +29,7 @@ import { Privacy } from '@/pages/Privacy'
 import { Onboarding } from '@/pages/Onboarding'
 import { NewPassword } from '@/pages/NewPassword'
 import { Join } from '@/pages/Join'
+import { MiCafe } from '@/pages/MiCafe'
 import { getInviteInfo } from '@/lib/api'
 import { Spinner } from '@/components/primitives'
 import { Button } from '@/components/ui/button'
@@ -35,7 +38,7 @@ import { useIsDesktop } from '@/hooks/useIsDesktop'
 import { displayMode } from '@/lib/analytics'
 
 /** Rutas que funcionan igual en escritorio: fichas compartidas, legales, cuenta y el panel de admin. */
-const DESKTOP_OK = [/^\/r\//, /^\/c\//, /^\/privacidad/, /^\/nueva-contrasena/, /^\/unete/, /^\/admin/]
+const DESKTOP_OK = [/^\/r\//, /^\/c\//, /^\/privacidad/, /^\/nueva-contrasena/, /^\/unete/, /^\/admin/, /^\/barista/]
 
 function Loading() {
   return (
@@ -83,6 +86,7 @@ function Gate() {
         <Route path="explore" element={<Suspense fallback={<Loading />}><Explore /></Suspense>} />
         <Route path="explore/new" element={<Suspense fallback={<Loading />}><NewCafe /></Suspense>} />
         <Route path="profile" element={<Profile />} />
+        <Route path="mi-cafe" element={<MiCafe />} />
         <Route path="admin" element={<Suspense fallback={<Loading />}><Admin /></Suspense>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
@@ -175,6 +179,15 @@ function Root() {
       {/* Entrada a la beta por invitación (correo -> cuenta o lista de espera). */}
       <Route path="unete" element={<JoinRoute />} />
       <Route path="entrar" element={<LoginRoute />} />
+      {/* Canje del café gratis en el local: acceso con la contraseña del local, con o sin sesión de Dripo. */}
+      <Route
+        path="barista"
+        element={
+          <Suspense fallback={<Loading />}>
+            <Barista />
+          </Suspense>
+        }
+      />
       <Route element={<PublicShell />}>
         <Route path="r/:slug" element={<FeaturedRecipePage />} />
         <Route path="c/:id" element={<PublicCoffeePage />} />

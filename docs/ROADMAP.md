@@ -269,6 +269,19 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
     - Señal para adelantar la etapa 2: >30 % de usuarios comparte algo (`share_clicked`) y los enlaces traen registros (`share_link_opened` → signup)
 - [ ] Evaluar Capacitor para App Store / Play Store
 
+## Beneficio café gratis Tostado Club (rama `feat/cafe-gratis`, 2026-12-09)
+
+- [x] Consulta a la API real de Ventipay: estados, forma de una impaga (`past_due`/`unpaid`), correo vía `expand[]=customer`
+- [x] Migración: suscriptores, beneficio genérico con regla de días, locales, sesiones del barista, verificaciones, canjes con índice único por mes, rechazos, RPC de admin, pg_cron de sincronización
+- [x] Pruebas SQL (regla de días, mes en Santiago la noche del último día, límite mensual, confirmación doble, vencimientos, login con bloqueo), corridas en una transacción que se deshace
+- [x] Edge Functions `benefit`, `venue`, `ventipay-sync` y consulta en vivo en `join`
+- [x] Mi café, pantalla del barista (`/barista`), Admin → Café gratis, tarjeta en Inicio y fila en Perfil, eventos
+- [x] Migraciones aplicadas en producción (2026-12-09, versiones 20261209201651 y siguiente) y funciones `benefit`, `venue`, `ventipay-sync` y `join` desplegadas; cron `ventipay-sync` programado
+- [ ] Secrets en Supabase: `VENTIPAY_API_KEY` y `BENEFIT_QR_SECRET` (mín. 32 caracteres)
+- [ ] Primera sincronización y revisar el resumen en Admin
+- [ ] Cargar dirección y contraseña de Below MUT en Admin; probar el flujo completo en el local (incluye tocar "Entregar café" en dos teléfonos a la vez: debe quedar un solo canje)
+- [ ] Encender el beneficio (Admin → Café gratis → Activo) el día del lanzamiento
+
 ## Backlog / ideas
 
 - Receta ligada al café (decidido 2026-11-12, a backlog): tabla `coffee_recipes` (receta curada por café del catálogo, fuente "Tostado Club"), los cafés del mes publicados en el catálogo con su ficha, bloque "Receta de Tostado Club para este café" en el detalle cuando el escaneo coincide, y la IA la recibe como referencia en `suggest-recipe`. Admin para cargar las de cada mes. Material listo para la primera carga: 6 recetas (4 V60, 2 espresso) en https://tostadoclub.com/pages/seleccion-41-noviembre-2026 (Perú Yellow Bourbon · La Pastora; Brasil Natural · Intenzzo) y https://tostadoclub.com/pages/seleccion3-noviembre-2026 (El Loro · La Pastora; Catiope Honey · Asunto). Descartado cargarlas como destacadas: son recetas de un café concreto y envejecen cada mes

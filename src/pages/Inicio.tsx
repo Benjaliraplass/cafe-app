@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Camera, ChevronRight } from 'lucide-react'
+import { BookOpen, Camera, ChevronRight, Coffee as CoffeeIcon } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { getTasteProfile, listCafes, listFeaturedRecipes, listMyLogs, listMyRecipes, listPublishedCoffees, type Profile, type SavedRecipe } from '@/lib/api'
+import { getTasteProfile, myBenefitHint, listCafes, listFeaturedRecipes, listMyLogs, listMyRecipes, listPublishedCoffees, type Profile, type SavedRecipe } from '@/lib/api'
 import type { TasteProfile } from '@/lib/taste'
 import { distanceKm, formatDistance, silentPosition, type LatLng } from '@/lib/geo'
 import { recommendCoffees } from '@/lib/recommend'
@@ -22,9 +22,14 @@ export function Inicio() {
   const [me, setMe] = useState<LatLng | null>(null)
   const [taste, setTaste] = useState<TasteProfile | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [benefit, setBenefit] = useState(false)
 
   useEffect(() => {
     if (!user) return
+    // Café gratis: la tarjeta solo para suscriptores activos de Tostado Club con el beneficio encendido.
+    myBenefitHint()
+      .then((h) => setBenefit(h.benefit_active && h.subscriber))
+      .catch(() => {})
     getTasteProfile(user.id).then(setTaste).catch(() => {})
     Promise.all([listFeaturedRecipes(), listPublishedCoffees(30), listMyLogs(user.id), listMyRecipes(user.id).catch(() => [] as SavedRecipe[])])
       .then(([f, c, l, r]) => {
@@ -49,6 +54,7 @@ export function Inicio() {
       cafes={cafes}
       me={me}
       error={error}
+      benefit={benefit}
     />
   )
 }
@@ -63,6 +69,7 @@ export function InicioView({
   cafes,
   me,
   error,
+  benefit = false,
 }: {
   email: string
   profile: Profile | null
@@ -73,6 +80,7 @@ export function InicioView({
   cafes: Cafe[] | null
   me: LatLng | null
   error: string | null
+  benefit?: boolean
 }) {
   const logsCount = logs?.length ?? 0
   const recent = (logs ?? []).slice(0, 8)
@@ -122,6 +130,22 @@ export function InicioView({
         <div className="px-6">
           <ErrorBox message={error} />
         </div>
+      )}
+
+      {/* Café gratis del mes (Tostado Club) */}
+      {benefit && (
+        <section className="px-6">
+          <Link to="/mi-cafe" className="flex items-center gap-4 rounded-[20px] bg-card px-4 py-4 transition-colors active:bg-muted">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
+              <CoffeeIcon className="size-5" strokeWidth={1.7} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-[15px] font-medium">Tu café del mes</span>
+              <span className="text-sm text-muted-foreground">Un café gratis por ser parte de Tostado Club</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-tertiary" strokeWidth={1.7} />
+          </Link>
+        </section>
       )}
 
       {/* Últimos escaneos */}

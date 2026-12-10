@@ -48,6 +48,10 @@ src/
   components/cards.tsx  HScroll, LogCard, FeaturedRecipeCard, SavedRecipeCard, CoffeeCard, CafeRow, SectionHeader, timeAgo (Inicio y listados)
   components/UpdateBanner.tsx  aviso "Hay una versión nueva" del service worker (registerType 'prompt'; el usuario decide cuándo recargar)
   components/AdminMetrics.tsx  pestaña Métricas de Admin: KPIs, viralidad, actividad, embudo, retención, top, usuarios, CSV (AdminMetricsView para preview)
+  components/AdminBenefits.tsx  pestaña Café gratis de Admin: beneficio y regla de días (+vista previa), locales y contraseñas, canjes (CSV, anular), sincronizar Ventipay
+  lib/benefit.ts       café gratis: tipos y textos (regla en palabras, motivos del barista); la decisión es del servidor
+  pages/MiCafe.tsx     /mi-cafe: estado del beneficio y QR firmado que se renueva solo; +MiCafeView para preview
+  pages/Barista.tsx    /barista (pública): contraseña del local, lector de QR (qr-scanner, lazy), verde/rojo y "Entregar café"; +BaristaView para preview
   components/TasteProfileCard.tsx  tarjeta + cuestionario del perfil de gusto (Perfil)
   components/CafeMap.tsx  mapa MapLibre (OpenFreeMap positron) con marcadores propios; PickLocationMap para fijar un punto
   components/Brand.tsx  Logo e Isotipo (SVG inline en currentColor) de la marca final; los íconos PWA y el favicon salen de la misma geometría
@@ -61,8 +65,9 @@ src/
   pages/Join.tsx       /unete: entrada a la beta por invitación (correo -> cuenta o lista de espera); +JoinView para preview
   pages/               Login (correo + Google, sin registro; en /entrar y en rutas privadas sin sesión), Inicio (+InicioView), Home = Mis cafés en /logs (+HomeView), Scan, EditLog, LogDetail (+LogDetailView, RecipeCard),
                        Recipes (+RecipesView), FeaturedRecipe (/r/:slug, /featured), PublicCoffee (/c/:id, /catalog), Privacy (/privacidad, pública), NewPassword (/nueva-contrasena: destino del enlace de recuperación y "Cambiar contraseña" desde Perfil), Explore (+ExploreView, mapa), NewCafe (/explore/new), Profile (+ProfileView), Admin (/admin, solo rol admin; lazy)
-  pages/Preview.tsx    solo en dev: /preview?v=inicio|explore (+&offlinemap para QA sin red, +&nolocation, +&denied)|featured|coffee|home|detail(+&pending, +&fb, +&origin=loading|none)|edit|profile|scan|recipes|metrics|login|desktop|landing(+&qr=signup|login)|join(+&ref, +&status=invited|waitlist|exists)|unlock(+&n&total)|onboarding(+&step=0..2)|empty|loading con datos de ejemplo
+  pages/Preview.tsx    solo en dev: /preview?v=inicio|explore (+&offlinemap para QA sin red, +&nolocation, +&denied)|featured|coffee|home|detail(+&pending, +&fb, +&origin=loading|none)|edit|profile|scan|recipes|metrics|login|desktop|landing(+&qr=signup|login)|join(+&ref, +&status=invited|waitlist|exists)|unlock(+&n&total)|onboarding(+&step=0..2)|micafe(+&state, +&offline)|micafe-fecha (elegir fecha y regla)|barista(+&state, +&reason)|rule|empty|loading con datos de ejemplo (+&benefit en inicio y profile)
 supabase/
+  tests/               pruebas SQL (begin ... rollback): beneficio_cafe_test.sql
   migrations/          SQL versionado; se aplica con el MCP de Supabase o `supabase db push`
   templates/           plantillas HTML de correos de Auth (se pegan en Supabase → Email Templates; ver README)
   seed/                datos curados: recetas destacadas (idempotente por slug) y `kb_2026_11.sql` (KB de preparación, upsert por id; generado, no editar a mano)
@@ -72,6 +77,10 @@ supabase/
   functions/origin-story/          café -> textos de país/región (IA) y finca (IA + búsqueda web, solo con fuente) en origin_notes
   functions/join/                  beta por invitación: correo -> cuenta (inviteUserByEmail) o lista de espera
   functions/sync-allowlist/        recibe correos (n8n <- segmento Klaviyo YiM4pL) -> allowlist; auth por secret SYNC_KEY
+  functions/benefit/               café gratis: estado de Mi café + token del QR (HMAC, secret BENEFIT_QR_SECRET)
+  functions/venue/                 pantalla del barista: login del local, escanear (verifica) y confirmar (canjea)
+  functions/ventipay-sync/         suscriptores activos de Ventipay -> ventipay_subscribers + allowlist; pg_cron cada 3 h (secret VENTIPAY_API_KEY)
+  functions/_shared/               http.ts (CORS, utilidades), ventipay.ts (cliente de la API), benefit.ts (token y consulta en vivo)
 netlify/edge-functions/og.ts   meta tags Open Graph para /r/* y /c/* (lee Supabase con la clave pública)
 scripts/kb_seed.py     xlsx + JSON de `docs/kb/` -> `supabase/seed/kb_2026_11.sql` (tablas kb_sources, kb_methods, kb_recipes, kb_recipe_steps, kb_rules; ver SPEC §9)
 docs/                  SPEC.md, ROADMAP.md, kb/ (investigación de recetas: xlsx, reglas JSON, notas)
