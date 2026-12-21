@@ -1,4 +1,5 @@
 // Solo en desarrollo: previsualiza las vistas con datos de ejemplo sin iniciar sesión.
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { Cafe, CoffeeLog, FeaturedRecipe, RecipeData } from '@/lib/types'
 import { ExploreView } from '@/pages/Explore'
@@ -25,6 +26,12 @@ import { ViewportProbe } from '@/components/ViewportProbe'
 import { DesktopGateView } from '@/pages/DesktopGate'
 import { LandingView, type LandingCta } from '@/pages/Landing'
 import { OriginStoryView } from '@/components/OriginStory'
+import { MiCafeView } from '@/pages/MiCafe'
+import { BaristaView, type BaristaPhase } from '@/pages/Barista'
+import { RulePreview } from '@/components/AdminBenefits'
+import { nextAllowed, ruleAllows, ruleText, RULE_PRESETS, type BaristaResult, type BenefitRule, type BenefitState, type BenefitStatus } from '@/lib/benefit'
+import { Chip } from '@/components/ui/chip'
+import { Input } from '@/components/ui/input'
 import type { OriginNote } from '@/lib/types'
 
 const roaster = { id: 'r1', name: 'Asunto Coffee Roasters', slug: 'asunto', country: 'Chile', city: 'Santiago', website: null, instagram: null }
@@ -102,13 +109,31 @@ export function Preview() {
     const status = sp.get('status') as JoinStatus | null
     return <>{probe}<JoinView inviter={sp.has('ref') ? 'Gonzalo' : null} tostado={sp.has('tostado')} onSubmit={async () => status ?? 'invited'} /></>
   }
+  // Barista: &state=login|scan|checking|green|red|done (&reason=redeemed|not_today|expired_code|... para red)
+  if (v === 'barista') {
+    const st = sp.get('state') ?? 'green'
+    const phase: BaristaPhase =
+      st === 'login' ? { k: 'login' } : st === 'scan' ? { k: 'scan' } : st === 'checking' ? { k: 'checking' } : st === 'red' ? { k: 'red', reason: (sp.get('reason') as BaristaResult) ?? 'redeemed' } : st === 'done' ? { k: 'done', name: 'Benjamín L.' } : { k: 'green', checkId: 'x', name: 'Benjamín L.', description: '1 café en base a espresso' }
+    return (
+      <BaristaView
+        phase={phase}
+        venue={{ name: 'Below MUT', address: 'Av. Apoquindo 2730, Las Condes' }}
+        loginError={sp.has('error') ? 'Contraseña incorrecta.' : null}
+        onLogin={noop}
+        onLogout={() => {}}
+        onConfirm={() => {}}
+        onBack={() => {}}
+        reader={<div className="flex size-full items-center justify-center text-sm text-white/50">Cámara</div>}
+      />
+    )
+  }
   if (v === 'onboarding') return <>{probe}<OnboardingView drippers={['V60']} onDrippers={() => {}} onSkip={() => {}} onFinish={() => {}} initialStep={Number(sp.get('step') ?? 0)} /></>
   return (
     <div className="mx-auto flex min-h-full w-full max-w-md flex-col">
       <main className="flex-1 pb-32">
         {v === 'home' && <HomeView logs={logs} error={null} onToggleFavorite={noop} />}
         {v === 'inicio' && (
-          <InicioView email="benjamin@tostadoclub.com" profile={{ id: 'u', display_name: 'Benjamín Lira', avatar_url: null, country: 'Chile', role: 'admin', equipment: {}, onboarded_at: null, invite_code: 'f02b133ff1', invited_by: null, is_founder: true }} featured={featured} recommended={publishedCoffees} logs={logs} recipes={[{ id: 'r1', coffee_log_id: logs[0].id, brew_method: 'V60', title: recipe.title, params: recipe.params, steps: recipe.steps, rationale: recipe.rationale, created_at: new Date(Date.now() - 2 * 86400000).toISOString(), coffee: { id: 'c', name: logs[0].coffee?.name ?? 'Catiope', roaster: null } }, { id: 'r2', coffee_log_id: null, brew_method: 'Aeropress', title: 'Aeropress para Etiopía natural, 15 g', params: { ...recipe.params, dose_g: 15, ratio: '1:15', total_time: '2:30' }, steps: recipe.steps, rationale: null, created_at: new Date(Date.now() - 9 * 86400000).toISOString(), coffee: null }]} cafes={cafes} me={{ lat: -33.4372, lng: -70.6506 }} error={null} />
+          <InicioView email="benjamin@tostadoclub.com" profile={{ id: 'u', display_name: 'Benjamín Lira', avatar_url: null, country: 'Chile', role: 'admin', equipment: {}, onboarded_at: null, invite_code: 'f02b133ff1', invited_by: null, is_founder: true }} featured={featured} recommended={publishedCoffees} logs={logs} recipes={[{ id: 'r1', coffee_log_id: logs[0].id, brew_method: 'V60', title: recipe.title, params: recipe.params, steps: recipe.steps, rationale: recipe.rationale, created_at: new Date(Date.now() - 2 * 86400000).toISOString(), coffee: { id: 'c', name: logs[0].coffee?.name ?? 'Catiope', roaster: null } }, { id: 'r2', coffee_log_id: null, brew_method: 'Aeropress', title: 'Aeropress para Etiopía natural, 15 g', params: { ...recipe.params, dose_g: 15, ratio: '1:15', total_time: '2:30' }, steps: recipe.steps, rationale: null, created_at: new Date(Date.now() - 9 * 86400000).toISOString(), coffee: null }]} cafes={cafes} me={{ lat: -33.4372, lng: -70.6506 }} error={null} benefit={sp.has('benefit')} />
         )}
         {v === 'featured' && <FeaturedRecipeView r={featured[0]} />}
         {/* &nolocation: sin ubicación (franja "Mostrando Santiago"); &denied: permiso rechazado */}
@@ -156,7 +181,16 @@ export function Preview() {
             onSignOut={noop}
             invites={{ code: 'f02b133ff1', total: 5, used: 1, seen: 5 }}
             onShareInvite={async () => 'copied'}
+            benefitActive={sp.has('benefit')}
           />
+        )}
+        {/* Mi café: &state=available|redeemed|not_today|no_subscription|inactive_subscription|unavailable, &offline, &loading */}
+        {v === 'micafe-fecha' && <MiCafeFecha />}
+        {v === 'micafe' && <MiCafeView status={sp.has('loading') ? null : benefitSample((sp.get('state') as BenefitState) ?? 'available')} online={!sp.has('offline')} qrFresh error={null} onRetry={() => {}} />}
+        {v === 'rule' && (
+          <div className="px-6 pt-6">
+            <RulePreview dates={['2026-12-05', '2026-12-06', '2027-01-02', '2027-01-03']} />
+          </div>
         )}
         {v === 'metrics' && (
           <div className="flex flex-col gap-6 px-6 pt-4 pb-6">
@@ -186,9 +220,72 @@ export function Preview() {
         )}
       </main>
       {probe}
-      <BottomNav activeTo={v === 'profile' ? '/profile' : v === 'scan' ? '/scan' : v === 'explore' ? '/explore' : v === 'inicio' || v === 'featured' || v === 'coffee' ? '/' : '/logs'} />
+      <BottomNav activeTo={v === 'profile' ? '/profile' : v === 'scan' ? '/scan' : v === 'explore' ? '/explore' : v === 'inicio' || v === 'featured' || v === 'coffee' || v.startsWith('micafe') ? '/' : '/logs'} />
     </div>
   )
+}
+
+/**
+ * /preview?v=micafe-fecha: elegir una fecha y una regla y ver qué muestra Mi café ese día.
+ * Usa el espejo de la regla en el cliente (ruleAllows); la decisión real la toma benefit_evaluate en la base.
+ */
+function MiCafeFecha() {
+  const [day, setDay] = useState('2026-12-09')
+  const [preset, setPreset] = useState('miercoles')
+  const [redeemed, setRedeemed] = useState(false)
+  const rules: Record<string, { label: string; rule: BenefitRule }> = {
+    todos: { label: 'Todos los días', rule: { ...RULE_PRESETS[0].rule, starts_on: null, ends_on: null } },
+    miercoles: { label: 'Solo miércoles', rule: { weekdays: [3], occurrences: [], starts_on: null, ends_on: null } },
+    finde: { label: 'Primer fin de semana', rule: { ...RULE_PRESETS[2].rule, starts_on: null, ends_on: null } },
+  }
+  const rule = rules[preset].rule
+  const allowed = ruleAllows(day, rule)
+  const state: BenefitState = redeemed ? 'redeemed' : allowed ? 'available' : 'not_today'
+  const base = benefitSample(state === 'not_today' ? 'not_today' : state)
+  const status: BenefitStatus = {
+    ...base,
+    period: day.slice(0, 7),
+    today: day,
+    next_date: state === 'not_today' ? nextAllowed(day, rule) : null,
+    benefit: { ...base.benefit!, ...rule },
+    qr_url: state === 'available' ? benefitSample('available').qr_url : undefined,
+  }
+  return (
+    <>
+      <div className="mx-4 mt-3 flex flex-col gap-3 rounded-2xl border border-dashed border-border-strong p-3">
+        <span className="eyebrow text-[10px]">Simulación · solo en desarrollo</span>
+        <Input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(rules).map(([k, r]) => (
+            <Chip key={k} active={preset === k} onClick={() => setPreset(k)}>
+              {r.label}
+            </Chip>
+          ))}
+          <Chip active={redeemed} onClick={() => setRedeemed(!redeemed)}>
+            Ya canjeó este mes
+          </Chip>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          Regla: {ruleText(rule)} · {allowed ? 'ese día aplica' : 'ese día no aplica'}
+        </span>
+      </div>
+      <MiCafeView status={status} online qrFresh error={null} onRetry={() => {}} />
+    </>
+  )
+}
+
+/** Estado de ejemplo para /preview?v=micafe. */
+function benefitSample(state: BenefitState): BenefitStatus {
+  return {
+    state,
+    period: '2026-12',
+    today: '2026-12-10',
+    next_date: state === 'not_today' ? '2026-12-16' : null,
+    email: state === 'no_subscription' ? 'benjamin@correo.com' : null,
+    benefit: { id: 'b', name: 'Café gratis Tostado Club', description: '1 café en base a espresso', weekdays: state === 'not_today' ? [3] : [], occurrences: [], starts_on: null, ends_on: null },
+    venues: [{ name: 'Below MUT', address: 'Av. Apoquindo 2730, Las Condes' }],
+    qr_url: state === 'available' ? 'https://dripocoffee.com/barista?t=v1.eyJ1IjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAwIiwiYiI6IjAwMDAwMDAwIiwiZSI6MTc5OTk5OTk5OX0.firma-de-ejemplo-firma-de-ejemplo-firma' : undefined,
+  }
 }
 
 /** Datos de ejemplo para /preview?v=metrics. */

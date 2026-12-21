@@ -27,6 +27,9 @@
   /* Acento de marca (Cereza). Solo para el app icon y la acción principal (botón central Crear/Escanear). */
   --brand: #c8102e;
   --brand-foreground: #ffffff;
+  /* Estado "sí" (pantalla verde del barista). Color de estado, no de marca: no usar como acento. */
+  --success: #2e7d4f;
+  --success-foreground: #ffffff;
   --radius: 0.75rem;
 }
 
@@ -53,6 +56,8 @@
   --ring: #3a3a3a;
   --brand: #c8102e;
   --brand-foreground: #ffffff;
+  --success: #3f9a66;
+  --success-foreground: #ffffff;
 }
 
 @theme inline {
@@ -78,6 +83,8 @@
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

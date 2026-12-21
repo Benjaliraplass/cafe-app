@@ -22,6 +22,7 @@ import type {
   UserRole,
 } from './types'
 import { normalizeTaste, type TasteProfile } from './taste'
+import type { BaristaResult, BenefitInfo, BenefitStatus } from './benefit'
 
 // ---------- Utilidades ----------
 
@@ -814,3 +815,185 @@ export interface InviteStats {
   waitlist: number
 }
 export const adminInviteStats = () => adminRpc<InviteStats>('admin_invite_stats')
+
+// ---------------- Beneficio café gratis (Tostado Club) ----------------
+// La decisión la toman las Edge Functions `benefit` y `venue`; el cliente solo muestra.
+
+/** Estado de "Mi café" y, si está disponible, el QR firmado (vence en ~75 s). */
+export const getBenefitStatus = () => invoke<BenefitStatus>('benefit', {})
+
+/** Para decidir si mostrar la tarjeta en Inicio (suscriptor) y la fila en Perfil (beneficio activo). */
+export async function myBenefitHint(): Promise<{ benefit_active: boolean; subscriber: boolean }> {
+  const { data, error } = await supabase.rpc('my_benefit_hint')
+  if (error) throw new Error(error.message)
+  const row = Array.isArray(data) ? data[0] : data
+  return { benefit_active: !!row?.benefit_active, subscriber: !!row?.subscriber }
+}
+
+/** Error de la pantalla del barista; `session` = hay que volver a pedir la contraseña. */
+export class VenueError extends Error {
+  code: 'session' | 'other'
+  constructor(message: string, code: 'session' | 'other' = 'other') {
+    super(message)
+    this.code = code
+  }
+}
+
+async function venueCall<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('venue', { body })
+  if (error) {
+    let msg = 'No pudimos conectar. Revisa la conexión e intenta de nuevo.'
+    let code: 'session' | 'other' = 'other'
+    try {
+      const ctx = (error as { context?: Response }).context
+      if (ctx && typeof ctx.json === 'function') {
+        const j = await ctx.json()
+        if (j?.error) msg = j.error
+        if (j?.code === 'session') code = 'session'
+      }
+    } catch {
+      // ignorar
+    }
+    throw new VenueError(msg, code)
+  }
+  if (!data?.ok) throw new VenueError(data?.error ?? 'Error desconocido', data?.code === 'session' ? 'session' : 'other')
+  return data.data as T
+}
+
+export interface VenueInfo {
+  name: string
+  address: string | null
+}
+
+export const venueLogin = (password: string) =>
+  venueCall<{ session: string; venue: VenueInfo; expires_at: string }>({ action: 'login', password })
+export const venueSession = (session: string) => venueCall<{ venue: VenueInfo; expires_at: string }>({ action: 'session', session })
+export const venueLogout = (session: string) => venueCall<Record<string, never>>({ action: 'logout', session })
+export const venueCheck = (session: string, t: string) =>
+  venueCall<{ result: BaristaResult; check_id?: string; name?: string; description?: string }>({ action: 'check', session, t })
+export const venueConfirm = (session: string, checkId: string) =>
+  venueCall<{ result: BaristaResult; redemption_id: string | null }>({ action: 'confirm', session, check_id: checkId })
+
+// Admin (RLS: solo is_admin() escribe; las RPC lo exigen)
+
+export interface PartnerVenue {
+  id: string
+  name: string
+  address: string | null
+  active: boolean
+}
+
+export interface AdminBenefit extends BenefitInfo {
+  slug: string
+  active: boolean
+  venue_ids: string[]
+}
+
+export async function listBenefitsAdmin(): Promise<AdminBenefit[]> {
+  const { data, error } = await supabase
+    .from('benefits')
+    .select('id, slug, name, description, active, weekdays, occurrences, starts_on, ends_on, benefit_venues(venue_id)')
+    .order('created_at')
+  if (error) throw new Error(error.message)
+  return (data ?? []).map(({ benefit_venues, ...b }) => ({
+    ...b,
+    venue_ids: ((benefit_venues ?? []) as { venue_id: string }[]).map((v) => v.venue_id),
+  })) as AdminBenefit[]
+}
+
+export async function updateBenefit(
+  id: string,
+  fields: Pick<AdminBenefit, 'name' | 'description' | 'active' | 'weekdays' | 'occurrences' | 'starts_on' | 'ends_on'>,
+): Promise<void> {
+  const { error } = await supabase.from('benefits').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function setBenefitVenues(benefitId: string, venueIds: string[]): Promise<void> {
+  const { error: delErr } = await supabase.from('benefit_venues').delete().eq('benefit_id', benefitId).not('venue_id', 'in', `(${venueIds.join(',') || '00000000-0000-0000-0000-000000000000'})`)
+  if (delErr) throw new Error(delErr.message)
+  if (venueIds.length) {
+    const { error } = await supabase
+      .from('benefit_venues')
+      .upsert(venueIds.map((venue_id) => ({ benefit_id: benefitId, venue_id })), { onConflict: 'benefit_id,venue_id', ignoreDuplicates: true })
+    if (error) throw new Error(error.message)
+  }
+}
+
+export async function listPartnerVenues(): Promise<PartnerVenue[]> {
+  const { data, error } = await supabase.from('partner_venues').select('id, name, address, active').order('name')
+  if (error) throw new Error(error.message)
+  return (data ?? []) as PartnerVenue[]
+}
+
+export async function upsertPartnerVenue(v: { id?: string; name: string; address: string | null; active: boolean }): Promise<PartnerVenue> {
+  const row = { name: v.name.trim(), address: v.address?.trim() || null, active: v.active, updated_at: new Date().toISOString() }
+  const q = v.id ? supabase.from('partner_venues').update(row).eq('id', v.id) : supabase.from('partner_venues').insert(row)
+  const { data, error } = await q.select('id, name, address, active').single()
+  if (error) throw new Error(error.message)
+  return data as PartnerVenue
+}
+
+export async function adminSetVenuePassword(venueId: string, password: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_venue_password', { p_venue: venueId, p_password: password })
+  if (error) throw new Error(error.message)
+}
+
+export interface VenueStatus {
+  venue_id: string
+  has_password: boolean
+  password_updated_at: string | null
+  active_sessions: number
+}
+export const adminVenueStatus = () => adminRpc<VenueStatus>('admin_venue_status')
+
+export interface AdminRedemption {
+  id: string
+  redeemed_at: string
+  period: string
+  benefit_name: string
+  venue_id: string
+  venue_name: string
+  user_id: string | null
+  display_name: string
+  email: string | null
+  voided_at: string | null
+  void_reason: string | null
+}
+export const adminBenefitRedemptions = (period: string | null, venueId: string | null) =>
+  adminRpc<AdminRedemption>('admin_benefit_redemptions', { p_period: period, p_venue: venueId })
+
+export async function adminVoidRedemption(id: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_void_redemption', { p_id: id, p_reason: reason })
+  if (error) throw new Error(error.message)
+}
+
+export const adminBenefitAttempts = (period: string) => adminRpc<{ stage: string; reason: string; n: number }>('admin_benefit_attempts', { p_period: period })
+
+export interface VentipaySummary {
+  active: number
+  total: number
+  last_sync_at: string | null
+  allowlist_ventipay: number
+}
+export async function adminVentipaySummary(): Promise<VentipaySummary | null> {
+  return (await adminRpc<VentipaySummary>('admin_ventipay_summary'))[0] ?? null
+}
+
+/** Sincroniza Ventipay ahora (la función acepta el JWT de un admin). */
+export const syncVentipayNow = () =>
+  invoke<{ active: number; upserted: number; demoted: number; allowlist_added: number; pages: number; ms: number }>('ventipay-sync', {})
+
+/** Fechas en que aplica una regla (vista previa del admin). */
+export async function benefitRuleDates(from: string, days: number, rule: Pick<BenefitInfo, 'weekdays' | 'occurrences' | 'starts_on' | 'ends_on'>): Promise<string[]> {
+  const { data, error } = await supabase.rpc('benefit_rule_dates', {
+    p_from: from,
+    p_days: days,
+    p_weekdays: rule.weekdays,
+    p_occurrences: rule.occurrences,
+    p_starts: rule.starts_on,
+    p_ends: rule.ends_on,
+  })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as string[]
+}

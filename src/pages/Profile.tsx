@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Camera, Mail, Shield } from 'lucide-react'
+import { Camera, ChevronRight, Mail, Shield } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { track } from '@/lib/analytics'
-import { getMyInvites, getProfile, getTasteProfile, listMyLogs, updateEquipment, updateProfile, uploadAvatar, upsertTasteProfile, type MyInvites, type Profile as ProfileData } from '@/lib/api'
+import { getMyInvites, getProfile, myBenefitHint, getTasteProfile, listMyLogs, updateEquipment, updateProfile, uploadAvatar, upsertTasteProfile, type MyInvites, type Profile as ProfileData } from '@/lib/api'
 import { InvitesRow, shareInvite } from '@/components/Invites'
 import { inferTaste, type InferredTaste, type TasteProfile } from '@/lib/taste'
 import { TasteProfileCard } from '@/components/TasteProfileCard'
@@ -30,9 +30,13 @@ export function Profile() {
   const [inferred, setInferred] = useState<InferredTaste>(() => inferTaste([]))
   const [invites, setInvites] = useState<MyInvites | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [benefitActive, setBenefitActive] = useState(false)
 
   useEffect(() => {
     if (!user) return
+    myBenefitHint()
+      .then((h) => setBenefitActive(h.benefit_active))
+      .catch(() => {})
     getMyInvites().then(setInvites).catch(() => {})
     getProfile(user.id)
       .then((p) => setProfile(p ?? { id: user.id, display_name: null, avatar_url: null, country: null, role: 'user', equipment: {}, onboarded_at: null, invite_code: '', invited_by: null, is_founder: false }))
@@ -74,6 +78,7 @@ export function Profile() {
       onSignOut={signOut}
       invites={invites}
       onShareInvite={() => shareInvite(invites?.code ?? '', 'profile')}
+      benefitActive={benefitActive}
     />
   )
 }
@@ -93,6 +98,7 @@ export function ProfileView({
   onSignOut,
   invites,
   onShareInvite,
+  benefitActive = false,
 }: {
   email: string
   profile: ProfileData | null
@@ -108,6 +114,7 @@ export function ProfileView({
   onSignOut: () => Promise<void>
   invites?: MyInvites | null
   onShareInvite?: () => Promise<'shared' | 'copied' | 'failed'>
+  benefitActive?: boolean
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -237,6 +244,19 @@ export function ProfileView({
           </>
         )}
       </section>
+
+      {/* Café gratis de Tostado Club: visible para todos mientras el beneficio esté activo */}
+      {benefitActive && (
+        <div className="px-6 pt-6">
+          <Link to="/mi-cafe" className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 active:bg-muted">
+            <span className="flex min-w-0 flex-col">
+              <span className="text-[15px] font-medium">Mi café</span>
+              <span className="text-sm text-muted-foreground">1 café gratis al mes para suscriptores de Tostado Club</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-tertiary" strokeWidth={1.7} />
+          </Link>
+        </div>
+      )}
 
       {/* Invitaciones: el único lugar fijo donde se ven (Lote 10) */}
       {invites && onShareInvite && (

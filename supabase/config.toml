@@ -17,3 +17,14 @@ verify_jwt = false
 
 [functions.sync-allowlist]
 verify_jwt = false
+
+# Beneficio café gratis. `benefit` exige sesión de Dripo. `venue` es la pantalla del barista (acceso con la
+# contraseña del local) y `ventipay-sync` la llama pg_cron con x-sync-key o un admin con su JWT.
+[functions.benefit]
+verify_jwt = true
+
+[functions.venue]
+verify_jwt = false
+
+[functions.ventipay-sync]
+verify_jwt = false
