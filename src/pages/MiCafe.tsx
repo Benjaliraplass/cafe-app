@@ -229,6 +229,16 @@ function MiCafeBody({
         </StateCard>
       )
     case 'not_today':
+      // Antes de la fecha de inicio el texto de la regla ("todos los días") contradice el "hoy no".
+      if (b?.starts_on && status.today && status.today < b.starts_on) {
+        const rule = ruleText(b)
+        return (
+          <StateCard title={`Disponible desde el ${weekdayName(b.starts_on)} ${dayLabel(b.starts_on, Number(status.today.slice(0, 4)))}`}>
+            Ese día aparece aquí tu código para mostrárselo al barista.
+            {rule !== 'todos los días' && <span className="mt-1 block text-muted-foreground">Después, disponible {rule}.</span>}
+          </StateCard>
+        )
+      }
       return (
         <StateCard title="Hoy no aplica">
           Tu café está disponible {b ? ruleText(b) : 'otro día'}.
