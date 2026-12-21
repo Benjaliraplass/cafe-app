@@ -283,6 +283,7 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] QA 2026-12-21: pruebas SQL corridas contra producción (todas pasan, sin dejar datos); funciones desplegadas iguales al repo
 - [x] Beneficio encendido con inicio el martes 2026-12-22 (`starts_on`); antes de esa fecha Mi café muestra "Hoy no aplica · próximo día martes 22"
 - [ ] Probar un canje real en el local con QR y cámara (primer día, antes de abrir) y anularlo desde Admin → Canjes
+- [x] Textos por estado (2026-12-21): Inicio y Perfil dicen "Canjea aquí tu café gratis", "Ya usaste tu café de [mes]", "Tu café gratis: [día]" o "Beneficio bloqueado" (la tarjeta se ve para todos con el beneficio activo); Mi café muestra "Canjéalo en Below MUT · Cómo llegar" bajo el título y, sin suscripción, "Beneficio bloqueado" con botón a la suscripción de Tostado Club (UTM, evento `benefit_subscribe_clicked`), aviso del correo y "Volver a revisar" (Ventipay en vivo). Migración `20261221120000_beneficio_pista_estado.sql`
 - [ ] Teléfono de Below MUT: abrir dripocoffee.com/barista, entrar con la contraseña del local y permitir la cámara para el sitio
 - [ ] Avisar a los suscriptores: crear cuenta en dripocoffee.com/unete con el correo de la suscripción y mostrar Mi café en Below
 

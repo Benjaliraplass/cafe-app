@@ -34,6 +34,67 @@ export interface BenefitStatus {
   expires_at?: number
 }
 
+/**
+ * Pista barata para Inicio y Perfil (`my_benefit_hint()`): solo la tabla local, sin Ventipay en vivo.
+ * `state` es null con la versión anterior de la función (antes de la migración 20261221120000).
+ */
+export interface BenefitHint {
+  benefit_active: boolean
+  subscriber: boolean
+  state: BenefitState | null
+  next_date: string | null
+  period: string | null
+  venue: string | null
+  venues: number
+}
+
+/** Página de la suscripción en Tostado Club, con UTM para medir cuántos llegan desde Dripo. */
+export function subscribeUrl(content: 'mi_cafe' | 'inicio'): string {
+  return `https://tostadoclub.com/products/suscripcion_cafe?utm_source=dripo&utm_medium=app&utm_campaign=cafe_gratis&utm_content=${content}`
+}
+
+/** "Below MUT" o "3 locales". */
+export function venueLabel(h: Pick<BenefitHint, 'venue' | 'venues'>): string {
+  if (h.venues > 1) return `${h.venues} locales`
+  return h.venue ?? 'los locales asociados'
+}
+
+export interface BenefitCardText {
+  title: string
+  subtitle: string
+  locked: boolean
+}
+
+/**
+ * Texto de la tarjeta de Inicio y de la fila de Perfil según el estado. null = no mostrar nada.
+ * Sin suscripción en la tabla local se muestra "Beneficio bloqueado": Mi café revisa en vivo al entrar.
+ */
+export function benefitCardText(h: BenefitHint | null): BenefitCardText | null {
+  if (!h?.benefit_active) return null
+  const where = venueLabel(h)
+  const state = h.state ?? (h.subscriber ? 'available' : 'no_subscription')
+  switch (state) {
+    case 'available':
+      return { title: 'Canjea aquí tu café gratis', subtitle: `Muestra tu código en ${where}`, locked: false }
+    case 'redeemed':
+      return h.period
+        ? { title: `Ya usaste tu café de ${MONTHS[parseDay(`${h.period}-01`).m - 1]}`, subtitle: `Vuelve el 1 de ${nextMonthName(h.period)}`, locked: false }
+        : { title: 'Ya usaste tu café de este mes', subtitle: 'Vuelve el próximo mes', locked: false }
+    case 'not_today':
+      return {
+        title: h.next_date ? `Tu café gratis: ${weekdayName(h.next_date)} ${parseDay(h.next_date).d}` : 'Hoy no aplica tu café gratis',
+        subtitle: `En ${where}`,
+        locked: false,
+      }
+    case 'inactive_subscription':
+      return { title: 'Beneficio bloqueado', subtitle: 'Tu suscripción a Tostado Club tiene un pago pendiente', locked: true }
+    case 'no_subscription':
+      return { title: 'Beneficio bloqueado', subtitle: 'Suscríbete a Tostado Club y desbloquea un café gratis al mes', locked: true }
+    default:
+      return null
+  }
+}
+
 /** Resultado que ve el barista al escanear o confirmar. */
 export type BaristaResult =
   | 'ok'
