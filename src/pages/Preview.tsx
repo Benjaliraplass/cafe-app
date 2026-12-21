@@ -29,7 +29,7 @@ import { OriginStoryView } from '@/components/OriginStory'
 import { MiCafeView } from '@/pages/MiCafe'
 import { BaristaView, type BaristaPhase } from '@/pages/Barista'
 import { RulePreview } from '@/components/AdminBenefits'
-import { nextAllowed, ruleAllows, ruleText, RULE_PRESETS, type BaristaResult, type BenefitRule, type BenefitState, type BenefitStatus } from '@/lib/benefit'
+import { benefitCardText, nextAllowed, ruleAllows, ruleText, RULE_PRESETS, type BaristaResult, type BenefitHint, type BenefitRule, type BenefitState, type BenefitStatus } from '@/lib/benefit'
 import { Chip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
 import type { OriginNote } from '@/lib/types'
@@ -133,7 +133,7 @@ export function Preview() {
       <main className="flex-1 pb-32">
         {v === 'home' && <HomeView logs={logs} error={null} onToggleFavorite={noop} />}
         {v === 'inicio' && (
-          <InicioView email="benjamin@tostadoclub.com" profile={{ id: 'u', display_name: 'Benjamín Lira', avatar_url: null, country: 'Chile', role: 'admin', equipment: {}, onboarded_at: null, invite_code: 'f02b133ff1', invited_by: null, is_founder: true }} featured={featured} recommended={publishedCoffees} logs={logs} recipes={[{ id: 'r1', coffee_log_id: logs[0].id, brew_method: 'V60', title: recipe.title, params: recipe.params, steps: recipe.steps, rationale: recipe.rationale, created_at: new Date(Date.now() - 2 * 86400000).toISOString(), coffee: { id: 'c', name: logs[0].coffee?.name ?? 'Catiope', roaster: null } }, { id: 'r2', coffee_log_id: null, brew_method: 'Aeropress', title: 'Aeropress para Etiopía natural, 15 g', params: { ...recipe.params, dose_g: 15, ratio: '1:15', total_time: '2:30' }, steps: recipe.steps, rationale: null, created_at: new Date(Date.now() - 9 * 86400000).toISOString(), coffee: null }]} cafes={cafes} me={{ lat: -33.4372, lng: -70.6506 }} error={null} benefit={sp.has('benefit')} />
+          <InicioView email="benjamin@tostadoclub.com" profile={{ id: 'u', display_name: 'Benjamín Lira', avatar_url: null, country: 'Chile', role: 'admin', equipment: {}, onboarded_at: null, invite_code: 'f02b133ff1', invited_by: null, is_founder: true }} featured={featured} recommended={publishedCoffees} logs={logs} recipes={[{ id: 'r1', coffee_log_id: logs[0].id, brew_method: 'V60', title: recipe.title, params: recipe.params, steps: recipe.steps, rationale: recipe.rationale, created_at: new Date(Date.now() - 2 * 86400000).toISOString(), coffee: { id: 'c', name: logs[0].coffee?.name ?? 'Catiope', roaster: null } }, { id: 'r2', coffee_log_id: null, brew_method: 'Aeropress', title: 'Aeropress para Etiopía natural, 15 g', params: { ...recipe.params, dose_g: 15, ratio: '1:15', total_time: '2:30' }, steps: recipe.steps, rationale: null, created_at: new Date(Date.now() - 9 * 86400000).toISOString(), coffee: null }]} cafes={cafes} me={{ lat: -33.4372, lng: -70.6506 }} error={null} benefit={benefitCardText(sampleHint(sp.get('benefit')))} />
         )}
         {v === 'featured' && <FeaturedRecipeView r={featured[0]} />}
         {/* &nolocation: sin ubicación (franja "Mostrando Santiago"); &denied: permiso rechazado */}
@@ -181,7 +181,7 @@ export function Preview() {
             onSignOut={noop}
             invites={{ code: 'f02b133ff1', total: 5, used: 1, seen: 5 }}
             onShareInvite={async () => 'copied'}
-            benefitActive={sp.has('benefit')}
+            benefit={benefitCardText(sampleHint(sp.get('benefit')))}
           />
         )}
         {/* Mi café: &state=available|redeemed|not_today|no_subscription|inactive_subscription|unavailable, &offline, &loading */}
@@ -272,6 +272,24 @@ function MiCafeFecha() {
       <MiCafeView status={status} online qrFresh error={null} onRetry={() => {}} />
     </>
   )
+}
+
+/**
+ * Pista de ejemplo para la tarjeta de Inicio y la fila de Perfil: `&benefit` (disponible) o
+ * `&benefit=redeemed|not_today|no_subscription|inactive_subscription`. Sin el parámetro no hay tarjeta.
+ */
+function sampleHint(param: string | null): BenefitHint | null {
+  if (param === null) return null
+  const state = (param || 'available') as BenefitState
+  return {
+    benefit_active: true,
+    subscriber: state !== 'no_subscription' && state !== 'inactive_subscription',
+    state,
+    next_date: state === 'not_today' ? '2026-12-22' : null,
+    period: '2026-12',
+    venue: 'Below MUT',
+    venues: 1,
+  }
 }
 
 /** Estado de ejemplo para /preview?v=micafe. */

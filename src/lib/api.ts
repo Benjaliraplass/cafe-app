@@ -22,7 +22,7 @@ import type {
   UserRole,
 } from './types'
 import { normalizeTaste, type TasteProfile } from './taste'
-import type { BaristaResult, BenefitInfo, BenefitStatus } from './benefit'
+import type { BaristaResult, BenefitHint, BenefitInfo, BenefitStatus } from './benefit'
 
 // ---------- Utilidades ----------
 
@@ -822,12 +822,20 @@ export const adminInviteStats = () => adminRpc<InviteStats>('admin_invite_stats'
 /** Estado de "Mi café" y, si está disponible, el QR firmado (vence en ~75 s). */
 export const getBenefitStatus = () => invoke<BenefitStatus>('benefit', {})
 
-/** Para decidir si mostrar la tarjeta en Inicio (suscriptor) y la fila en Perfil (beneficio activo). */
-export async function myBenefitHint(): Promise<{ benefit_active: boolean; subscriber: boolean }> {
+/** Estado del beneficio para la tarjeta de Inicio y la fila de Perfil (solo la tabla local; Mi café revisa en vivo). */
+export async function myBenefitHint(): Promise<BenefitHint> {
   const { data, error } = await supabase.rpc('my_benefit_hint')
   if (error) throw new Error(error.message)
   const row = Array.isArray(data) ? data[0] : data
-  return { benefit_active: !!row?.benefit_active, subscriber: !!row?.subscriber }
+  return {
+    benefit_active: !!row?.benefit_active,
+    subscriber: !!row?.subscriber,
+    state: row?.state ?? null,
+    next_date: row?.next_date ?? null,
+    period: row?.period ?? null,
+    venue: row?.venue ?? null,
+    venues: Number(row?.venues ?? 0),
+  }
 }
 
 /** Error de la pantalla del barista; `session` = hay que volver a pedir la contraseña. */

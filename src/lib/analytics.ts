@@ -53,6 +53,7 @@ export type EventName =
   | 'benefit_qr_shown'
   | 'benefit_scanned'
   | 'benefit_redeemed'
+  | 'benefit_subscribe_clicked'
 
 export type EventProps = Record<string, string | number | boolean | null | undefined>
 
