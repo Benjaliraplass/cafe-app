@@ -277,10 +277,14 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Edge Functions `benefit`, `venue`, `ventipay-sync` y consulta en vivo en `join`
 - [x] Mi café, pantalla del barista (`/barista`), Admin → Café gratis, tarjeta en Inicio y fila en Perfil, eventos
 - [x] Migraciones aplicadas en producción (2026-12-09, versiones 20261209201651 y siguiente) y funciones `benefit`, `venue`, `ventipay-sync` y `join` desplegadas; cron `ventipay-sync` programado
-- [ ] Secrets en Supabase: `VENTIPAY_API_KEY` y `BENEFIT_QR_SECRET` (mín. 32 caracteres)
-- [ ] Primera sincronización y revisar el resumen en Admin
-- [ ] Cargar dirección y contraseña de Below MUT en Admin; probar el flujo completo en el local (incluye tocar "Entregar café" en dos teléfonos a la vez: debe quedar un solo canje)
-- [ ] Encender el beneficio (Admin → Café gratis → Activo) el día del lanzamiento
+- [x] Secrets en Supabase: `VENTIPAY_API_KEY` y `BENEFIT_QR_SECRET`
+- [x] Sincronización con Ventipay corriendo cada 3 h (2026-12-21: 2.659 suscriptores activos, 269 con cuenta en Dripo)
+- [x] Dirección y contraseña de Below MUT cargadas; locales y beneficio legibles solo por admin (migración 20261210120000)
+- [x] QA 2026-12-21: pruebas SQL corridas contra producción (todas pasan, sin dejar datos); funciones desplegadas iguales al repo
+- [x] Beneficio encendido con inicio el martes 2026-12-22 (`starts_on`); antes de esa fecha Mi café muestra "Hoy no aplica · próximo día martes 22"
+- [ ] Probar un canje real en el local con QR y cámara (primer día, antes de abrir) y anularlo desde Admin → Canjes
+- [ ] Teléfono de Below MUT: abrir dripocoffee.com/barista, entrar con la contraseña del local y permitir la cámara para el sitio
+- [ ] Avisar a los suscriptores: crear cuenta en dripocoffee.com/unete con el correo de la suscripción y mostrar Mi café en Below
 
 ## Backlog / ideas
 
