@@ -184,9 +184,9 @@ export function Preview() {
             benefit={benefitCardText(sampleHint(sp.get('benefit')))}
           />
         )}
-        {/* Mi café: &state=available|redeemed|not_today|no_subscription|inactive_subscription|unavailable, &offline, &loading */}
+        {/* Mi café: &state=available|redeemed|not_today(+&prelaunch)|no_subscription|inactive_subscription|unavailable, &offline, &loading */}
         {v === 'micafe-fecha' && <MiCafeFecha />}
-        {v === 'micafe' && <MiCafeView status={sp.has('loading') ? null : benefitSample((sp.get('state') as BenefitState) ?? 'available')} online={!sp.has('offline')} qrFresh error={null} onRetry={() => {}} />}
+        {v === 'micafe' && <MiCafeView status={sp.has('loading') ? null : benefitSample((sp.get('state') as BenefitState) ?? 'available', sp.has('prelaunch'))} online={!sp.has('offline')} qrFresh error={null} onRetry={() => {}} />}
         {v === 'rule' && (
           <div className="px-6 pt-6">
             <RulePreview dates={['2026-12-05', '2026-12-06', '2027-01-02', '2027-01-03']} />
@@ -293,7 +293,11 @@ function sampleHint(param: string | null): BenefitHint | null {
 }
 
 /** Estado de ejemplo para /preview?v=micafe. */
-function benefitSample(state: BenefitState): BenefitStatus {
+function benefitSample(state: BenefitState, prelaunch = false): BenefitStatus {
+  if (prelaunch) {
+    const s = benefitSample('not_today')
+    return { ...s, today: '2026-12-21', next_date: '2026-12-22', benefit: s.benefit && { ...s.benefit, weekdays: [], starts_on: '2026-12-22' } }
+  }
   return {
     state,
     period: '2026-12',
