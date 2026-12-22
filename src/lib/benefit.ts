@@ -87,7 +87,7 @@ export function benefitCardText(h: BenefitHint | null): BenefitCardText | null {
         locked: false,
       }
     case 'inactive_subscription':
-      return { title: 'Beneficio bloqueado', subtitle: 'Tu suscripción a Tostado Club tiene un pago pendiente', locked: true }
+      return { title: 'Beneficio bloqueado', subtitle: 'Tu suscripción a Tostado Club no está activa', locked: true }
     case 'no_subscription':
       return { title: 'Beneficio bloqueado', subtitle: 'Suscríbete a Tostado Club y desbloquea un café gratis al mes', locked: true }
     default:
