@@ -276,8 +276,16 @@ function MiCafeBody({
       return (
         <div className="flex flex-col gap-4">
           <StateCard title="Beneficio bloqueado" icon={<Lock className="size-5" strokeWidth={1.7} />}>
-            Tu suscripción a Tostado Club tiene un pago pendiente. Cuando se regularice, tu café se desbloquea solo.
+            Tu suscripción a Tostado Club no está activa. Para desbloquear tu café gratis del mes, vuelve a suscribirte.
+            <Button asChild className="mt-4 w-full">
+              <a href={subscribeUrl('mi_cafe')} target="_blank" rel="noreferrer" onClick={onSubscribe}>
+                Volver a suscribirme
+              </a>
+            </Button>
           </StateCard>
+          <p className="px-1 text-sm leading-snug text-muted-foreground">
+            <span className="font-medium text-foreground">¿La pausaste o tienes un pago pendiente?</span> No necesitas otra suscripción: reactívala o regulariza el pago y tu café se desbloquea solo.
+          </p>
           <RecheckButton onRetry={onRetry} />
         </div>
       )
