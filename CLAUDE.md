@@ -36,6 +36,7 @@ src/
   lib/google.ts        Google Identity Services: carga del script, nonce, tipos (login con Google sin pasar por el dominio de Supabase)
   lib/geo.ts           distancia, geolocalización, geocodificación Nominatim, enlaces a mapas
   lib/taste.ts         perfil de gusto: tipos, etiquetas, inferencia desde el diario, texto para el prompt de recetas
+  lib/grinders.ts      reconocimiento de molinos en el cliente: reexporta matchGrinders/suggestGrinderModels de supabase/functions/_shared/grinders.ts (misma lógica que el servidor)
   lib/brewFeedback.ts  feedback post-preparación: señales (ácido/amargo/débil/intenso/perfecto) -> ajuste único para la próxima vez (reglas A01-A24 de la KB) y texto para el prompt
   hooks/useAuth.tsx    sesión de Supabase + perfil (rol admin) en contexto
   lib/utils.ts         cn() (clsx + tailwind-merge)
@@ -45,6 +46,7 @@ src/
   components/RecipeFeedback.tsx  "¿Cómo salió?" bajo cada receta guardada en el detalle: un chip + nota opcional, muestra "Próxima vez: ..."
   components/OriginStory.tsx  "De dónde viene" (país, región, finca) en el detalle y en /c/:id: lee get_origin_notes, pide a origin-story lo que falte; +OriginStoryView para preview
   components/EquipmentPicker.tsx  equipo para una receta: chips del perfil (toggle por receta), campo extra, tarjeta máquina/molino en espresso que se guarda al perfil; arma la línea para el prompt
+  components/GrinderField.tsx  campo Molino de Perfil: sugiere modelos del catálogo kb_grinders y avisa si el molino está reconocido
   components/cards.tsx  HScroll, LogCard, FeaturedRecipeCard, SavedRecipeCard, CoffeeCard, CafeRow, SectionHeader, timeAgo (Inicio y listados)
   components/UpdateBanner.tsx  aviso "Hay una versión nueva" del service worker (registerType 'prompt'; el usuario decide cuándo recargar)
   components/AdminMetrics.tsx  pestaña Métricas de Admin: KPIs, viralidad, actividad, embudo, retención, top, usuarios, CSV (AdminMetricsView para preview)
@@ -67,13 +69,14 @@ src/
                        Recipes (+RecipesView), FeaturedRecipe (/r/:slug, /featured), PublicCoffee (/c/:id, /catalog), Privacy (/privacidad, pública), NewPassword (/nueva-contrasena: destino del enlace de recuperación y "Cambiar contraseña" desde Perfil), Explore (+ExploreView, mapa), NewCafe (/explore/new), Profile (+ProfileView), Admin (/admin, solo rol admin; lazy)
   pages/Preview.tsx    solo en dev: /preview?v=inicio|explore (+&offlinemap para QA sin red, +&nolocation, +&denied)|featured|coffee|home|detail(+&pending, +&fb, +&origin=loading|none)|edit|profile|scan|recipes|metrics|login|desktop|landing(+&qr=signup|login)|join(+&ref, +&status=invited|waitlist|exists)|unlock(+&n&total)|onboarding(+&step=0..2)|micafe(+&state, +&prelaunch, +&offline)|micafe-fecha (elegir fecha y regla)|barista(+&state, +&reason)|rule|empty|loading con datos de ejemplo (+&benefit[=redeemed|not_today|no_subscription|inactive_subscription] en inicio y profile)
 supabase/
-  tests/               pruebas SQL (begin ... rollback): beneficio_cafe_test.sql
+  tests/               pruebas SQL (begin ... rollback): beneficio_cafe_test.sql; grinders_test.ts (node --experimental-strip-types)
   migrations/          SQL versionado; se aplica con el MCP de Supabase o `supabase db push`
   templates/           plantillas HTML de correos de Auth (se pegan en Supabase → Email Templates; ver README)
-  seed/                datos curados: recetas destacadas (idempotente por slug) y `kb_2026_11.sql` (KB de preparación, upsert por id; generado, no editar a mano)
+  seed/                datos curados: recetas destacadas (idempotente por slug) y `kb_2026_11.sql` (KB de preparación, upsert por id; generado, no editar a mano); `kb_grinders_2026_12.sql` (catálogo de molinos con fuente, upsert por id; se edita a mano)
   functions/_shared/ai.ts          capa de IA (Gemini / Anthropic), JSON estructurado, reintentos, CORS
   functions/scan-label/            1 a 3 fotos de la bolsa -> JSON estructurado (combina las caras)
-  functions/suggest-recipe/        café + método -> receta estructurada
+  functions/suggest-recipe/        café + método -> receta estructurada; el ajuste del molino sale de kb_grinders, nunca del modelo
+  functions/_shared/grinders.ts    molinos: reconocer el del usuario, texto para el prompt y referencia de molienda final (puro, sin imports; lo importa también el frontend)
   functions/origin-story/          café -> textos de país/región (IA) y finca (IA + búsqueda web, solo con fuente) en origin_notes
   functions/join/                  beta por invitación: correo -> cuenta (inviteUserByEmail) o lista de espera
   functions/sync-allowlist/        recibe correos (n8n <- segmento Klaviyo YiM4pL) -> allowlist; auth por secret SYNC_KEY
@@ -94,6 +97,7 @@ docs/                  SPEC.md, ROADMAP.md, kb/ (investigación de recetas: xlsx
 - Cada tabla nueva: RLS activado, políticas `to authenticated`, `(select auth.uid())` en vez de `auth.uid()`, índice en cada FK.
 - Analítica: todo evento nuevo se declara en `EventName` (`src/lib/analytics.ts`) y en la taxonomía de `docs/SPEC.md` §8; se dispara con `track()` desde el contenedor (no desde la vista), sin PII en props.
 - Edge Functions devuelven siempre `{ ok: true, data }` o `{ ok: false, error }` y manejan `OPTIONS`.
+- Molinos: la IA nunca escribe clics, vueltas ni números de dial. El número sale de `kb_grinders` y cada rango lleva su fuente (SPEC §9). Sin fuente, sin rango.
 - JSON estructurado desde la IA: definir el schema como tool (`input_schema`) y llamar `callStructured` (ver `_shared/ai.ts`); Gemini usa `responseSchema`, Anthropic `tool_choice` forzado. Nunca parsear texto libre.
 - Marca: logo e isotipo d-gota (`@/components/Brand`), siempre en negro dentro de la app (`currentColor`). Cereza `#C8102E` (`--brand`, clase `bg-brand`) es el único acento: app icon y botón central Crear/Escanear. No usar el logo en cereza sobre blanco ni sumar otros colores de marca.
 - UI: diseño V3 de Figma (claro, escala de grises, DM Sans). Tokens como variables CSS en `src/index.css` (`:root` light, `.dark` dark) mapeadas a Tailwind con `@theme inline`; nombres shadcn (`background`, `card`, `muted`, `border`, `primary`...) más `tertiary` y `border-strong`. Utilidad `eyebrow` para etiquetas en mayúsculas. Fuente única: DM Sans (Google Fonts, cargada en `index.html`).

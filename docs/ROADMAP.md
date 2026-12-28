@@ -99,7 +99,7 @@ Decisión: la KB es contexto de referencia con fuentes citables; no cambia ni li
 
 ### 7b — Generador con referencias
 - [ ] `suggest-recipe` v3: 2-3 recetas de la KB como contexto + principios; retirar las escuelas fijas del prompt; salida con `base_recipe_id`, `source_url`, `assumptions`, `confidence`
-- [ ] UI: "Referencia: autor, receta · ver fuente" en la receta; clics de molienda solo si el molino coincide
+- [ ] UI: "Referencia: autor, receta · ver fuente" en la receta (los clics de molienda se resolvieron aparte: ver "Clics por molino", 2026-12-28)
 - [ ] Script de evaluación con los 22 casos de `coffee_kb_implementacion.md`
 - [ ] Recetario público con las 61 recetas de la KB
 
@@ -289,6 +289,22 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Suscripción no activa (2026-12-22): el texto ya no asume un pago pendiente (4 de 4 revisadas en Ventipay estaban canceladas o pausadas) y suma el botón para volver a suscribirse
 - [ ] Teléfono de Below MUT: abrir dripocoffee.com/barista, entrar con la contraseña del local y permitir la cámara para el sitio
 - [ ] Avisar a los suscriptores: crear cuenta en dripocoffee.com/unete con el correo de la suscripción y mostrar Mi café en Below
+
+## Clics por molino (rama `fix/clics-por-molino`, 2026-12-28)
+
+Feedback de un usuario con un Timemore C5 ESP Pro: la receta le decía 22 clics, que no es su escala. El modelo inventaba el número.
+
+- [x] Diagnóstico con datos de producción: 57 perfiles con molino, 51 de 92 recetas guardadas con clics, "22 clics" repetido para C2, C3, C5 y C5 ESP
+- [x] Investigación con fuente por molino (manuales de fabricante primero) y catálogo `kb_grinders`: 43 familias, 32 con rangos, 9 de escala relativa
+- [x] Migración `20261228120000_kb_grinders.sql` y seed `kb_grinders_2026_12.sql` aplicados en producción (2026-12-28)
+- [x] `suggest-recipe`: el modelo ya no escribe números de molino; devuelve textura y `grind_position`, y el servidor arma la referencia desde el catálogo (`_shared/grinders.ts`)
+- [x] Perfil: el campo Molino sugiere modelos y avisa si el molino está reconocido
+- [x] Pruebas `supabase/tests/grinders_test.ts` y revisión contra los 51 molinos que los usuarios tienen escritos (33 reconocidos)
+- [x] `suggest-recipe` desplegada (2026-12-28, versión 17) y probada con 7 recetas reales: C5 ESP Pro en V60 (1.5.0 a 2.0.0), C3 en V60 y espresso, KINGrinder K6 en prensa, Eureka Mignon (sin número), un molino fuera del catálogo y sin equipo. Ningún número de molino en pasos ni ajustes; los logs muestran `Molino: <id> (<método>, <posición>)`
+- [ ] Publicar el frontend (campo Molino de Perfil): merge de la rama a `main`
+- [ ] Responder al usuario del feedback
+- [ ] Completar el catálogo: manual de Mouvair, Sculptor 064, ficha oficial del C5 ESP, Mavo Phantox Pro y los molinos sin fuente (Hero Z7, Blanik, Havmore, Oster, Electrolux, KINGrinder K4)
+- [ ] Decidir qué hacer con las recetas guardadas que traen clics inventados (hoy conservan su texto)
 
 ## Backlog / ideas
 

@@ -10,7 +10,9 @@
 //   dripper: string,                 // ej. "V60", "Origami", "Kalita Wave", "Orea", "April", "Aeropress", "Prensa francesa", "Clever", "Espresso"
 //   servings?: number,               // personas (filtro / inmersión). 1 persona ≈ 200 ml de agua
 //   dose_g?: number,                 // gramos de café exactos (manda sobre servings; obligatorio en espresso)
-//   equipment?: string,              // ej. "Comandante C40, V60 02 plástico"
+//   equipment?: string,              // ej. "molino Timemore C5 ESP Pro; balanza con timer". El molino se
+//                                    // busca en kb_grinders: si está, la referencia de molienda usa su
+//                                    // rango real; si no, solo textura (nunca clics inventados)
 //   preferences?: string,            // ej. "más dulce", "más brillante", "más cuerpo"
 //   previous_feedback?: string,      // cómo salió la última preparación y el único ajuste a aplicar (lib/brewFeedback.ts)
 //   brew_method?: string             // compatibilidad con la versión anterior (se usa como dripper)
@@ -19,6 +21,15 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { callStructured, corsHeaders, json } from "../_shared/ai.ts";
+import {
+  composeGrindReference,
+  grinderPromptBlock,
+  grinderRangeKey,
+  hasAbsoluteGrinderSetting,
+  matchGrinders,
+  type Grinder,
+  type GrindPosition,
+} from "../_shared/grinders.ts";
 
 interface Recipe {
   title: string;
@@ -38,6 +49,8 @@ interface Recipe {
   rationale: string;
   adjustments: Array<{ if: string; then: string }>;
   rest_advice: string | null;
+  /** Solo para armar grind_reference; no se devuelve al cliente. */
+  grind_position?: GrindPosition | null;
 }
 
 type Family = "conico" | "flat" | "inmersion" | "espresso";
@@ -76,17 +89,17 @@ Reglas por familia de método:
   temperatura 92-95 °C (tuestes claros más alto). Indica dosis, salida en gramos y tiempo.
 - Espresso y equipo real: si el usuario indicó su máquina, adapta la receta a ella (máquina doméstica sin control
   de presión o de temperatura: no prometas perfiles de presión ni preinfusión programada; palanca manual tipo Flair
-  o Robot: indica la presión a mano y el precalentado). Si el molino indicado es manual o no está pensado para
-  espresso (por ejemplo Hario Skerton o Mini Mill, Timemore C2 o C3 sin versión espresso, 1Zpresso Q o JX sin
-  ajuste fino, Comandante sin Red Clix), dilo en una frase en la justificación y ajusta la expectativa: molienda
-  al mínimo del molino, ratio algo más largo (1:2.5 a 1:3), tiempo objetivo más abierto (20-35 s) y una
-  adjustment que explique qué hacer si el shot corre rápido. No inventes clics para un molino que no conoces.
+  o Robot: indica la presión a mano y el precalentado). Si el mensaje dice "Apto para espresso: no", o el molino
+  indicado no está pensado para espresso (por ejemplo Hario Skerton o Mini Mill, Timemore C2 o C3 sin versión
+  espresso, 1Zpresso Q o JX sin ajuste fino, Comandante sin Red Clix), dilo en una frase en la justificación y
+  ajusta la expectativa: molienda lo más fina que el molino permita, ratio algo más largo (1:2.5 a 1:3), tiempo
+  objetivo más abierto (20-35 s) y una adjustment que explique qué hacer si el shot corre rápido.
 
 Reglas de cantidad:
 - 1 persona = 200 ml (200 g) de agua. Si se indica la dosis de café, respétala y deriva el agua con el ratio elegido; si solo se indican personas, calcula el agua y deriva la dosis.
 - Si se indican gramos de café, respétalos y calcula el agua con el ratio.
 - Más de 400 g de agua en un filtro: molienda más gruesa, vertidos más grandes y tiempo total mayor; sugiere el tamaño
-  de dripper adecuado (ej. V60 02 o 03) en grind_reference o en la justificación.
+  de dripper adecuado (ej. V60 02 o 03) en la justificación.
 
 Reglas de salida:
 - Español neutro, sin emojis. Tildes correctas (café, extracción, molienda, preinfusión).
@@ -96,8 +109,15 @@ Reglas de salida:
 - Si hay fecha de tueste, evalúa el reposo en rest_advice: filtro ideal 7-21 días, espresso 10-30 días; si el café
   está muy fresco o muy viejo, dilo y ajusta (molienda más fina si es viejo, temperatura algo más baja si es muy fresco).
 - grind: 1 a 3 palabras ("Media-fina", "Fina", "Media-gruesa"); se muestra en un cuadro pequeño. Toda descripción de textura o matiz va en grind_reference.
-- grind_reference: si el usuario indicó su molino, da el ajuste aproximado (clics, número) para ese molino; si no,
-  describe la textura con una referencia cotidiana (sal de mesa, azúcar granulada, arena gruesa).
+- grind_reference: solo la textura, con una referencia cotidiana (sal de mesa, azúcar granulada, arena gruesa),
+  en una o dos frases. No nombres el molino aquí.
+- Molino: nunca escribas un ajuste numérico de molino (clics, vueltas, número de dial, micras) en ningún campo,
+  aunque el usuario nombre su molino y creas conocerlo: las escalas cambian entre modelos de una misma marca y
+  la app agrega el rango real desde su catálogo. En pasos y adjustments habla en relativo ("un punto más fino",
+  "abre la molienda un poco").
+- grind_position: solo si el mensaje trae "Molino reconocido" con un rango de partida, indica hacia qué zona de
+  ese rango partir: "fina", "media" o "gruesa" (tueste claro, poca dosis o método cónico tienden a fina o media;
+  fondo plano, mucha agua o cafés muy solubles tienden a gruesa). En cualquier otro caso, null.
 - "adjustments": exactamente 3, del tipo "si sabe X, haz Y", en orden de probabilidad.
 - Pasos con marca de tiempo ("0:00", "0:45") y una acción breve cada uno. Entre 4 y 9 pasos. En espresso, los
   pasos cubren molienda, dosis, distribución, prensado y extracción con tiempos.
@@ -145,10 +165,39 @@ const TOOL = {
         },
       },
       rest_advice: { type: ["string", "null"] },
+      grind_position: {
+        type: ["string", "null"],
+        enum: ["fina", "media", "gruesa", null],
+        description: "Zona del rango de partida del molino reconocido; null si no hay molino reconocido con rango",
+      },
     },
-    required: ["title", "brew_method", "params", "steps", "rationale", "adjustments", "rest_advice"],
+    required: ["title", "brew_method", "params", "steps", "rationale", "adjustments", "rest_advice", "grind_position"],
   },
 };
+
+// Catálogo de molinos (kb_grinders, lectura pública). Se guarda en memoria 10 minutos por instancia.
+// Si la lectura falla, la receta sale igual, solo con textura.
+let grindersCache: { at: number; rows: Grinder[] } | null = null;
+
+async function loadGrinders(): Promise<Grinder[]> {
+  if (grindersCache && Date.now() - grindersCache.at < 10 * 60 * 1000) return grindersCache.rows;
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return [];
+  try {
+    const res = await fetch(
+      `${url}/rest/v1/kb_grinders?select=id,brand,name,models,aliases,kind,scale_kind,scale_note,ranges,espresso_ok,source_kind&is_active=eq.true&order=sort_order`,
+      { headers: { apikey: key, authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = (await res.json()) as Grinder[];
+    grindersCache = { at: Date.now(), rows };
+    return rows;
+  } catch (err) {
+    console.error("kb_grinders no disponible", err);
+    return grindersCache?.rows ?? [];
+  }
+}
 
 function inferFamily(dripper: string): Family {
   const d = dripper.toLowerCase();
@@ -180,6 +229,10 @@ Deno.serve(async (req: Request) => {
     const servings: number | null = Number.isFinite(body?.servings) && body.servings > 0 ? Math.min(8, Math.round(body.servings)) : null;
     const doseG: number | null = Number.isFinite(body?.dose_g) && body.dose_g > 0 ? Math.round(body.dose_g * 10) / 10 : null;
 
+    const equipment: string | null = typeof body?.equipment === "string" && body.equipment.trim() ? body.equipment.trim().slice(0, 400) : null;
+    const { grinders, unknownNamed } = matchGrinders(equipment, equipment ? await loadGrinders() : []);
+    const grinder = grinders[0] ?? null;
+    const rangeKey = grinderRangeKey(family, dripper);
 
     const lines = [
       coffee ? `Café: ${coffee.name ?? "sin nombre"}` : coffeeDescription ? `Café (descrito por el usuario): ${coffeeDescription}` : `Café: no especificado (receta general para un café de especialidad de tueste claro-medio)`,
@@ -203,7 +256,8 @@ Deno.serve(async (req: Request) => {
           : family === "espresso"
             ? `Dosis: elige la estándar (18 g)`
             : `Cantidad: 1 persona (200 g de agua)`,
-      body.equipment ? `Equipo del usuario: ${body.equipment}` : null,
+      equipment ? `Equipo del usuario: ${equipment}` : null,
+      grinderPromptBlock(grinder, unknownNamed, rangeKey),
       body.preferences ? `Preferencia de taza: ${body.preferences}` : null,
       typeof body.previous_feedback === "string" && body.previous_feedback.trim()
         ? `Feedback de la última preparación con esta misma receta: ${body.previous_feedback.trim()} Aplica exactamente ese ajuste y mantén el resto de la receta igual; dilo en la justificación en una frase ("Esta versión ajusta X porque la anterior salió Y").`
@@ -217,7 +271,20 @@ Deno.serve(async (req: Request) => {
       maxTokens: 8192,
     });
 
-    return json({ ok: true, data });
+    // El número del molino sale del catálogo, nunca del modelo.
+    const { grind_position, ...recipe } = data;
+    recipe.params.grind_reference = composeGrindReference({
+      texture: recipe.params.grind_reference,
+      grinder,
+      unknownNamed,
+      rangeKey,
+      position: grind_position,
+      userText: equipment,
+    });
+    const loose = [recipe.rationale, ...recipe.steps.map((s) => s.action), ...recipe.adjustments.map((a) => a.then)].some(hasAbsoluteGrinderSetting);
+    console.log(`Molino: ${grinder ? `${grinder.id} (${rangeKey}, ${grind_position ?? "sin posición"})` : equipment ? "no reconocido" : "sin equipo"}${loose ? " | AVISO: número de molino en pasos o ajustes" : ""}`);
+
+    return json({ ok: true, data: recipe });
   } catch (err) {
     console.error("suggest-recipe error", err);
     const message = err instanceof Error ? err.message : "Error desconocido";
