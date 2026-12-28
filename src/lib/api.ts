@@ -23,6 +23,7 @@ import type {
 } from './types'
 import { normalizeTaste, type TasteProfile } from './taste'
 import type { BaristaResult, BenefitHint, BenefitInfo, BenefitStatus } from './benefit'
+import type { GrinderOption } from './grinders'
 
 // ---------- Utilidades ----------
 
@@ -528,6 +529,25 @@ export function inviteUrl(code: string): string {
 export async function markOnboarded(userId: string): Promise<void> {
   const { error } = await supabase.from('profiles').update({ onboarded_at: new Date().toISOString() }).eq('id', userId)
   if (error) throw new Error(error.message)
+}
+
+let grindersPromise: Promise<GrinderOption[]> | null = null
+
+/** Catálogo de molinos para reconocer y sugerir en Perfil. Se pide una vez por sesión; si falla, lista vacía. */
+export function listGrinders(): Promise<GrinderOption[]> {
+  grindersPromise ??= (async () => {
+    const { data, error } = await supabase
+      .from('kb_grinders')
+      .select('id, name, models, aliases, scale_kind, ranges')
+      .eq('is_active', true)
+      .order('sort_order')
+    if (error) throw new Error(error.message)
+    return (data ?? []) as GrinderOption[]
+  })().catch(() => {
+    grindersPromise = null
+    return []
+  })
+  return grindersPromise
 }
 
 export async function updateEquipment(userId: string, equipment: Equipment): Promise<void> {

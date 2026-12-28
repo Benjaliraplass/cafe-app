@@ -33,9 +33,19 @@ import { benefitCardText, nextAllowed, ruleAllows, ruleText, RULE_PRESETS, type 
 import { Chip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
 import type { OriginNote } from '@/lib/types'
+import type { GrinderOption } from '@/lib/grinders'
 
 const roaster = { id: 'r1', name: 'Asunto Coffee Roasters', slug: 'asunto', country: 'Chile', city: 'Santiago', website: null, instagram: null }
 const noop = async () => {}
+
+/** Muestra del catálogo kb_grinders para probar el campo Molino: /preview?v=profile&grinder=Timemore C5 ESP Pro */
+const SAMPLE_GRINDERS: GrinderOption[] = [
+  { id: 'comandante-c40', name: 'Comandante C40', models: ['Comandante C40'], aliases: ['comandante', 'c40'], scale_kind: 'absoluta', ranges: { filtro: '18 a 35 clics' } },
+  { id: 'timemore-c3', name: 'Timemore Chestnut C3', models: ['Timemore C3', 'Timemore C3S', 'Timemore C3 Pro'], aliases: ['c3'], scale_kind: 'absoluta', ranges: { filtro: '13 a 16 clics' } },
+  { id: 'timemore-c5-esp', name: 'Timemore Chestnut C5 ESP', models: ['Timemore C5 ESP', 'Timemore C5 ESP Pro'], aliases: ['c5 esp'], scale_kind: 'absoluta', ranges: { filtro: '1.5.0 a 2.0.0' } },
+  { id: 'eureka-mignon', name: 'Eureka Mignon', models: ['Eureka Mignon Specialita'], aliases: ['eureka', 'specialita'], scale_kind: 'relativa', ranges: {} },
+  { id: 'mavo-phantox-pro', name: 'Mavo Phantox Pro', models: ['Mavo Phantox Pro'], aliases: ['phantox'], scale_kind: 'absoluta', ranges: {} },
+]
 const landingRecent = [
   ['Popayán', 'Café Circular', 'Colombia'],
   ['Catuaí Natural Lote 28', 'Singular Coffee Roasters', 'Panamá'],
@@ -168,7 +178,8 @@ export function Preview() {
         {v === 'profile' && (
           <ProfileView
             email="benjamin@tostadoclub.com"
-            profile={{ id: 'u', display_name: 'Benjamín', avatar_url: null, country: 'Chile', role: 'admin', equipment: { grinder: 'Comandante C40', drippers: ['V60', 'Kalita Wave', 'Aeropress'] }, onboarded_at: null, invite_code: 'f02b133ff1', invited_by: null, is_founder: true }}
+            profile={{ id: 'u', display_name: 'Benjamín', avatar_url: null, country: 'Chile', role: 'admin', equipment: { grinder: sp.get('grinder') ?? 'Comandante C40', drippers: ['V60', 'Kalita Wave', 'Aeropress'] }, onboarded_at: null, invite_code: 'f02b133ff1', invited_by: null, is_founder: true }}
+            grinders={SAMPLE_GRINDERS}
             error={null}
             onError={() => {}}
             onProfileChange={() => {}}

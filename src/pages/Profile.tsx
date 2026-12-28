@@ -4,10 +4,12 @@ import { Camera, ChevronRight, Mail, Shield } from 'lucide-react'
 import { benefitCardText, type BenefitCardText } from '@/lib/benefit'
 import { useAuth } from '@/hooks/useAuth'
 import { track } from '@/lib/analytics'
-import { getMyInvites, getProfile, myBenefitHint, getTasteProfile, listMyLogs, updateEquipment, updateProfile, uploadAvatar, upsertTasteProfile, type MyInvites, type Profile as ProfileData } from '@/lib/api'
+import { getMyInvites, getProfile, listGrinders, myBenefitHint, getTasteProfile, listMyLogs, updateEquipment, updateProfile, uploadAvatar, upsertTasteProfile, type MyInvites, type Profile as ProfileData } from '@/lib/api'
 import { InvitesRow, shareInvite } from '@/components/Invites'
 import { inferTaste, type InferredTaste, type TasteProfile } from '@/lib/taste'
 import { TasteProfileCard } from '@/components/TasteProfileCard'
+import { GrinderField } from '@/components/GrinderField'
+import type { GrinderOption } from '@/lib/grinders'
 import { avatarUrl } from '@/lib/supabase'
 import { imageToJpegBase64 } from '@/lib/image'
 import { METHOD_FAMILIES, type Equipment } from '@/lib/types'
@@ -32,9 +34,11 @@ export function Profile() {
   const [invites, setInvites] = useState<MyInvites | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [benefit, setBenefit] = useState<BenefitCardText | null>(null)
+  const [grinders, setGrinders] = useState<GrinderOption[] | null>(null)
 
   useEffect(() => {
     if (!user) return
+    listGrinders().then((g) => setGrinders(g.length ? g : null))
     myBenefitHint()
       .then((h) => setBenefit(benefitCardText(h)))
       .catch(() => {})
@@ -80,6 +84,7 @@ export function Profile() {
       invites={invites}
       onShareInvite={() => shareInvite(invites?.code ?? '', 'profile')}
       benefit={benefit}
+      grinders={grinders}
     />
   )
 }
@@ -100,6 +105,7 @@ export function ProfileView({
   invites,
   onShareInvite,
   benefit = null,
+  grinders = null,
 }: {
   email: string
   profile: ProfileData | null
@@ -116,6 +122,7 @@ export function ProfileView({
   invites?: MyInvites | null
   onShareInvite?: () => Promise<'shared' | 'copied' | 'failed'>
   benefit?: BenefitCardText | null
+  grinders?: GrinderOption[] | null
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -288,9 +295,7 @@ export function ProfileView({
           </div>
         ) : (
           <>
-            <Field label="Molino" hint="Marca y modelo. Ej. Comandante C40, Timemore C3, Baratza Encore">
-              <Input value={profile.equipment.grinder ?? ''} onChange={(e) => setEq('grinder', e.target.value)} placeholder="Ej. Comandante C40" />
-            </Field>
+            <GrinderField value={profile.equipment.grinder ?? ''} onChange={(v) => setEq('grinder', v)} grinders={grinders} />
 
             <div className="flex flex-col gap-3">
               <Eyebrow className="text-[11px]">Métodos que tengo</Eyebrow>
