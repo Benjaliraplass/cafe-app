@@ -287,8 +287,21 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Texto antes del inicio (2026-12-21): "Disponible desde el [día]" en vez de "Hoy no aplica / todos los días"
 - [x] Primer día (2026-12-22): QA en producción y primer canje de un cliente real en Below MUT
 - [x] Suscripción no activa (2026-12-22): el texto ya no asume un pago pendiente (4 de 4 revisadas en Ventipay estaban canceladas o pausadas) y suma el botón para volver a suscribirse
+- [x] Apagado en producción el 2026-12-23 a la espera de la próxima promoción. Total: 6 cafés entregados, todos el 2026-12-22 en Below MUT, sin rechazos
 - [ ] Teléfono de Below MUT: abrir dripocoffee.com/barista, entrar con la contraseña del local y permitir la cámara para el sitio
 - [ ] Avisar a los suscriptores: crear cuenta en dripocoffee.com/unete con el correo de la suscripción y mostrar Mi café en Below
+
+## Beneficios: varios a la vez (rama `feat/beneficios`, 2026-12-28)
+
+- [x] Migración `20261228150000_beneficios_varios.sql`: ficha del beneficio (`items`, `terms`, `visible_from`) y del local (foto, horario, Instagram, Maps), `benefits_for_user()`, `my_benefits()`
+- [x] Beneficio de Andariego Coffee Roasters (2 al 31 de enero de 2027), programado para aparecer el 2 de enero
+- [x] `/beneficios`, `/beneficios/:slug` con "Activar beneficio", sección en Inicio, fila en Perfil, `/mi-cafe` redirige
+- [x] Admin → Beneficios: crear, editar y duplicar; ficha del local
+- [x] Pruebas SQL (PGlite) y de la Edge Function `benefit` con dobles, incluida la llamada de la app anterior
+- [ ] Producción, en este orden: migración, función `benefit`, merge
+- [ ] Contraseña del barista de Andariego (Admin → Beneficios → Locales) y teléfono del local en dripocoffee.com/barista con la cámara permitida
+- [ ] Foto del local de Andariego
+- [ ] Canje de prueba en producción y anularlo
 
 ## Backlog / ideas
 

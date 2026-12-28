@@ -48,9 +48,12 @@ src/
   components/cards.tsx  HScroll, LogCard, FeaturedRecipeCard, SavedRecipeCard, CoffeeCard, CafeRow, SectionHeader, timeAgo (Inicio y listados)
   components/UpdateBanner.tsx  aviso "Hay una versión nueva" del service worker (registerType 'prompt'; el usuario decide cuándo recargar)
   components/AdminMetrics.tsx  pestaña Métricas de Admin: KPIs, viralidad, actividad, embudo, retención, top, usuarios, CSV (AdminMetricsView para preview)
-  components/AdminBenefits.tsx  pestaña Café gratis de Admin: beneficio y regla de días (+vista previa), locales y contraseñas, canjes (CSV, anular), sincronizar Ventipay
-  lib/benefit.ts       café gratis: tipos y textos (regla en palabras, motivos del barista); la decisión es del servidor
-  pages/MiCafe.tsx     /mi-cafe: estado del beneficio y QR firmado que se renueva solo; +MiCafeView para preview
+  components/AdminBenefits.tsx  pestaña Beneficios de Admin: crear/editar/duplicar beneficios, locales (ficha y contraseña), canjes (CSV, anular), sincronizar Ventipay (+BenefitEditor, VenueForm para preview)
+  lib/benefit.ts       beneficios: tipos y textos (estado, vigencia, horario del local, regla en palabras, motivos del barista); la decisión es del servidor
+  components/BenefitCard.tsx  BenefitCard, VenueCover (foto del local o fondo con taza), BenefitBadge
+  components/SubscribePanel.tsx  beneficios bloqueados: por qué y botón a la suscripción
+  pages/Benefits.tsx   /beneficios: para usar ahora, próximamente, ya usados; +BenefitsView para preview
+  pages/BenefitDetail.tsx  /beneficios/:slug: ficha y "Activar beneficio" (QR firmado a pantalla completa que se renueva solo); +BenefitDetailView, QrSheetView para preview
   pages/Barista.tsx    /barista (pública): contraseña del local, lector de QR (qr-scanner, lazy), verde/rojo y "Entregar café"; +BaristaView para preview
   components/TasteProfileCard.tsx  tarjeta + cuestionario del perfil de gusto (Perfil)
   components/CafeMap.tsx  mapa MapLibre (OpenFreeMap positron) con marcadores propios; PickLocationMap para fijar un punto
@@ -65,7 +68,7 @@ src/
   pages/Join.tsx       /unete: entrada a la beta por invitación (correo -> cuenta o lista de espera); +JoinView para preview
   pages/               Login (correo + Google, sin registro; en /entrar y en rutas privadas sin sesión), Inicio (+InicioView), Home = Mis cafés en /logs (+HomeView), Scan, EditLog, LogDetail (+LogDetailView, RecipeCard),
                        Recipes (+RecipesView), FeaturedRecipe (/r/:slug, /featured), PublicCoffee (/c/:id, /catalog), Privacy (/privacidad, pública), NewPassword (/nueva-contrasena: destino del enlace de recuperación y "Cambiar contraseña" desde Perfil), Explore (+ExploreView, mapa), NewCafe (/explore/new), Profile (+ProfileView), Admin (/admin, solo rol admin; lazy)
-  pages/Preview.tsx    solo en dev: /preview?v=inicio|explore (+&offlinemap para QA sin red, +&nolocation, +&denied)|featured|coffee|home|detail(+&pending, +&fb, +&origin=loading|none)|edit|profile|scan|recipes|metrics|login|desktop|landing(+&qr=signup|login)|join(+&ref, +&status=invited|waitlist|exists)|unlock(+&n&total)|onboarding(+&step=0..2)|micafe(+&state, +&prelaunch, +&offline)|micafe-fecha (elegir fecha y regla)|barista(+&state, +&reason)|rule|empty|loading con datos de ejemplo (+&benefit[=redeemed|not_today|no_subscription|inactive_subscription] en inicio y profile)
+  pages/Preview.tsx    solo en dev: /preview?v=inicio|explore (+&offlinemap para QA sin red, +&nolocation, +&denied)|featured|coffee|home|detail(+&pending, +&fb, +&origin=loading|none)|edit|profile|scan|recipes|metrics|login|desktop|landing(+&qr=signup|login)|join(+&ref, +&status=invited|waitlist|exists)|unlock(+&n&total)|onboarding(+&step=0..2)|beneficios(+&state, +&n)|beneficio(+&state, +&qr, +&done, +&offline)|admin-beneficio|admin-local|barista(+&state, +&reason)|rule|empty|loading con datos de ejemplo (+&benefit[=redeemed|not_today|no_subscription|inactive_subscription]&n=1..3 en inicio y profile)
 supabase/
   tests/               pruebas SQL (begin ... rollback): beneficio_cafe_test.sql
   migrations/          SQL versionado; se aplica con el MCP de Supabase o `supabase db push`
@@ -77,7 +80,7 @@ supabase/
   functions/origin-story/          café -> textos de país/región (IA) y finca (IA + búsqueda web, solo con fuente) en origin_notes
   functions/join/                  beta por invitación: correo -> cuenta (inviteUserByEmail) o lista de espera
   functions/sync-allowlist/        recibe correos (n8n <- segmento Klaviyo YiM4pL) -> allowlist; auth por secret SYNC_KEY
-  functions/benefit/               café gratis: estado de Mi café + token del QR (HMAC, secret BENEFIT_QR_SECRET)
+  functions/benefit/               beneficios del usuario (list/get) + token del QR (HMAC, secret BENEFIT_QR_SECRET)
   functions/venue/                 pantalla del barista: login del local, escanear (verifica) y confirmar (canjea)
   functions/ventipay-sync/         suscriptores activos de Ventipay -> ventipay_subscribers + allowlist; pg_cron cada 3 h (secret VENTIPAY_API_KEY)
   functions/_shared/               http.ts (CORS, utilidades), ventipay.ts (cliente de la API), benefit.ts (token y consulta en vivo)
