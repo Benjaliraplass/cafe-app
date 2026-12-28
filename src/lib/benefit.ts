@@ -1,7 +1,7 @@
-// Beneficio "Café gratis" (Tostado Club): tipos y textos. La decisión la toma siempre el servidor
+// Beneficios de Tostado Club: tipos y textos. La decisión la toma siempre el servidor
 // (Edge Functions `benefit` y `venue`); aquí solo se traduce a palabras.
 
-export type BenefitState = 'available' | 'redeemed' | 'not_today' | 'unavailable' | 'no_subscription' | 'inactive_subscription'
+export type BenefitState = 'available' | 'redeemed' | 'not_today' | 'no_subscription' | 'inactive_subscription'
 
 export interface BenefitRule {
   weekdays: number[] // ISO: 1 = lunes ... 7 = domingo. Vacío = todos.
@@ -12,87 +12,153 @@ export interface BenefitRule {
 
 export interface BenefitInfo extends BenefitRule {
   id: string
+  slug: string
   name: string
   description: string
+  items: string[]
+  terms: string | null
 }
+
+/** Horario por día ISO: { "2": ["09:30", "16:30"] }. Día ausente = cerrado. */
+export type VenueHours = Record<string, [string, string]>
 
 export interface BenefitVenue {
   name: string
   address: string | null
+  instagram: string | null
+  maps_url: string | null
+  photo_path: string | null
+  hours: VenueHours | null
 }
 
-export interface BenefitStatus {
+/** Un beneficio visible hoy, con el estado del usuario (`benefits_for_user` en la base). */
+export interface MyBenefit extends BenefitInfo {
   state: BenefitState
-  period?: string
-  today?: string
-  next_date?: string | null
-  redeemed_at?: string | null
-  email?: string | null
-  benefit: BenefitInfo | null
+  period: string // YYYY-MM en Santiago
+  today: string // YYYY-MM-DD en Santiago
+  next_date: string | null // not_today: próximo día. redeemed: cuándo vuelve, o null si no vuelve
+  redeemed_at: string | null
   venues: BenefitVenue[]
+}
+
+export interface BenefitDetailData {
+  benefit: MyBenefit | null
+  email: string | null
   qr_url?: string
   expires_at?: number
 }
 
-/**
- * Pista barata para Inicio y Perfil (`my_benefit_hint()`): solo la tabla local, sin Ventipay en vivo.
- * `state` es null con la versión anterior de la función (antes de la migración 20261221120000).
- */
-export interface BenefitHint {
-  benefit_active: boolean
-  subscriber: boolean
-  state: BenefitState | null
-  next_date: string | null
-  period: string | null
-  venue: string | null
-  venues: number
-}
-
 /** Página de la suscripción en Tostado Club, con UTM para medir cuántos llegan desde Dripo. */
-export function subscribeUrl(content: 'mi_cafe' | 'inicio'): string {
+export function subscribeUrl(content: 'beneficios' | 'beneficio'): string {
   return `https://tostadoclub.com/products/suscripcion_cafe?utm_source=dripo&utm_medium=app&utm_campaign=cafe_gratis&utm_content=${content}`
 }
 
-/** "Below MUT" o "3 locales". */
-export function venueLabel(h: Pick<BenefitHint, 'venue' | 'venues'>): string {
-  if (h.venues > 1) return `${h.venues} locales`
-  return h.venue ?? 'los locales asociados'
+export const isLocked = (b: Pick<MyBenefit, 'state'>) => b.state === 'no_subscription' || b.state === 'inactive_subscription'
+
+/** Todavía no parte (anunciado con fecha de inicio futura). */
+export const isUpcoming = (b: Pick<MyBenefit, 'starts_on' | 'today'>) => !!b.starts_on && b.today < b.starts_on
+
+/** "Andariego Coffee Roasters" o "3 locales". */
+export function venueLabel(venues: Pick<BenefitVenue, 'name'>[]): string {
+  if (venues.length > 1) return `${venues.length} locales`
+  return venues[0]?.name ?? 'Local por confirmar'
 }
 
-export interface BenefitCardText {
-  title: string
-  subtitle: string
-  locked: boolean
-}
-
-/**
- * Texto de la tarjeta de Inicio y de la fila de Perfil según el estado. null = no mostrar nada.
- * Sin suscripción en la tabla local se muestra "Beneficio bloqueado": Mi café revisa en vivo al entrar.
- */
-export function benefitCardText(h: BenefitHint | null): BenefitCardText | null {
-  if (!h?.benefit_active) return null
-  const where = venueLabel(h)
-  const state = h.state ?? (h.subscriber ? 'available' : 'no_subscription')
-  switch (state) {
+/** Estado en dos o tres palabras, para la etiqueta de la tarjeta. */
+export function stateLabel(b: MyBenefit): string {
+  if (isUpcoming(b)) return `Desde el ${shortDay(b.starts_on!)}`
+  switch (b.state) {
     case 'available':
-      return { title: 'Canjea aquí tu café gratis', subtitle: `Muestra tu código en ${where}`, locked: false }
+      return 'Disponible'
     case 'redeemed':
-      return h.period
-        ? { title: `Ya usaste tu café de ${MONTHS[parseDay(`${h.period}-01`).m - 1]}`, subtitle: `Vuelve el 1 de ${nextMonthName(h.period)}`, locked: false }
-        : { title: 'Ya usaste tu café de este mes', subtitle: 'Vuelve el próximo mes', locked: false }
+      return 'Ya lo usaste'
     case 'not_today':
-      return {
-        title: h.next_date ? `Tu café gratis: ${weekdayName(h.next_date)} ${parseDay(h.next_date).d}` : 'Hoy no aplica tu café gratis',
-        subtitle: `En ${where}`,
-        locked: false,
-      }
-    case 'inactive_subscription':
-      return { title: 'Beneficio bloqueado', subtitle: 'Tu suscripción a Tostado Club no está activa', locked: true }
-    case 'no_subscription':
-      return { title: 'Beneficio bloqueado', subtitle: 'Suscríbete a Tostado Club y desbloquea un café gratis al mes', locked: true }
+      return b.next_date ? `Vuelve el ${shortDay(b.next_date)}` : 'Hoy no aplica'
     default:
-      return null
+      return 'Solo suscriptores'
   }
+}
+
+/** Vigencia en una línea: "Hasta el 31 de enero", "Del 2 al 31 de enero", "Todos los meses". */
+export function validityText(b: Pick<MyBenefit, 'starts_on' | 'ends_on' | 'today'>): string {
+  const refYear = Number(b.today.slice(0, 4))
+  if (isUpcoming(b)) {
+    if (!b.ends_on) return `Desde el ${dayLabel(b.starts_on!, refYear)}`
+    const s = parseDay(b.starts_on!)
+    const e = parseDay(b.ends_on)
+    const from = s.y === e.y && s.m === e.m ? String(s.d) : dayLabel(b.starts_on!, e.y)
+    return `Del ${from} al ${dayLabel(b.ends_on, refYear)}`
+  }
+  if (!b.ends_on) return 'Una vez al mes'
+  return b.ends_on === b.today ? 'Último día' : `Hasta el ${dayLabel(b.ends_on, refYear)}`
+}
+
+export interface BenefitGroups {
+  now: MyBenefit[]
+  upcoming: MyBenefit[]
+  used: MyBenefit[]
+}
+
+/** Agrupa la lista para la página de beneficios. Los bloqueados van con los vigentes: la página explica el porqué. */
+export function groupBenefits(all: MyBenefit[]): BenefitGroups {
+  return {
+    now: all.filter((b) => !isUpcoming(b) && b.state !== 'redeemed'),
+    upcoming: all.filter(isUpcoming),
+    used: all.filter((b) => !isUpcoming(b) && b.state === 'redeemed'),
+  }
+}
+
+/** Una línea para la fila de Perfil. */
+export function benefitsSummary(all: MyBenefit[]): string {
+  if (all.some(isLocked)) return 'Exclusivos para suscriptores de Tostado Club'
+  const n = all.filter((b) => b.state === 'available').length
+  if (n > 0) return n === 1 ? '1 disponible' : `${n} disponibles`
+  const up = all.filter(isUpcoming).length
+  if (up > 0) return up === 1 ? '1 por comenzar' : `${up} por comenzar`
+  return 'Ya usaste los de este mes'
+}
+
+// ---------------- Horario del local ----------------
+
+const fmtTime = (t: string) => t.replace(/^0/, '')
+
+/** Día ISO (1-7) y hora HH:MM en Santiago. */
+export function santiagoClock(at = new Date()): { dow: number; time: string } {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Santiago', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at)
+  const get = (t: string) => p.find((x) => x.type === t)?.value ?? ''
+  return { dow: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(get('weekday')) + 1, time: `${get('hour')}:${get('minute')}` }
+}
+
+/** "Abierto · cierra a las 18:00" / "Cerrado · abre mañana a las 9:30". Null sin horario cargado. */
+export function openStatus(hours: VenueHours | null, at = new Date()): { open: boolean; text: string } | null {
+  if (!hours || Object.keys(hours).length === 0) return null
+  const { dow, time } = santiagoClock(at)
+  const today = hours[dow]
+  if (today && time >= today[0] && time < today[1]) return { open: true, text: `Abierto · cierra a las ${fmtTime(today[1])}` }
+  if (today && time < today[0]) return { open: false, text: `Cerrado · abre hoy a las ${fmtTime(today[0])}` }
+  for (let i = 1; i <= 7; i++) {
+    const d = ((dow - 1 + i) % 7) + 1
+    if (hours[d]) return { open: false, text: `Cerrado · abre ${i === 1 ? 'mañana' : `el ${WEEKDAYS[d - 1]}`} a las ${fmtTime(hours[d][0])}` }
+  }
+  return null
+}
+
+/** Horario agrupado por días seguidos con el mismo rango: [["Mié a vie", "9:30 a 18:00"], ...]. */
+export function hoursRows(hours: VenueHours | null): { days: string; range: string; dows: number[] }[] {
+  if (!hours) return []
+  const rows: { dows: number[]; range: string }[] = []
+  for (let d = 1; d <= 7; d++) {
+    const range = hours[d] ? `${fmtTime(hours[d][0])} a ${fmtTime(hours[d][1])}` : 'Cerrado'
+    const last = rows[rows.length - 1]
+    if (last && last.range === range) last.dows.push(d)
+    else rows.push({ dows: [d], range })
+  }
+  return rows.map((r) => {
+    const a = WEEKDAY_SHORT[r.dows[0] - 1]
+    const z = WEEKDAY_SHORT[r.dows[r.dows.length - 1] - 1]
+    const days = r.dows.length === 1 ? WEEKDAYS[r.dows[0] - 1] : `${a} ${r.dows.length === 2 ? 'y' : 'a'} ${z.toLowerCase()}`
+    return { ...r, days: days.charAt(0).toUpperCase() + days.slice(1) }
+  })
 }
 
 /** Resultado que ve el barista al escanear o confirmar. */
@@ -132,6 +198,12 @@ export function dayLabel(s: string, refYear?: number): string {
   return `${d} de ${MONTHS[m - 1]}${refYear && y !== refYear ? ` de ${y}` : ''}`
 }
 
+/** "sáb 2 de enero": corto, para etiquetas. */
+export function shortDay(s: string): string {
+  const { d, m } = parseDay(s)
+  return `${WEEKDAY_SHORT[WEEKDAYS.indexOf(weekdayName(s))].toLowerCase()} ${d} de ${MONTHS[m - 1]}`
+}
+
 /** Día de la semana de una fecha YYYY-MM-DD ("miércoles"). */
 export function weekdayName(s: string): string {
   const { y, m, d } = parseDay(s)
@@ -140,7 +212,7 @@ export function weekdayName(s: string): string {
 }
 
 /**
- * La regla de días en palabras, para completar "Tu café está disponible ...".
+ * La regla de días en palabras, para completar "Se puede usar ...".
  * Ej.: "todos los días", "solo los miércoles", "el primer fin de semana de cada mes",
  * "el primer y tercer lunes de cada mes", "los días 1 al 7 de cada mes".
  */
@@ -189,7 +261,7 @@ export function santiagoPeriod(at = new Date()): string {
 export function scanReason(r: BaristaResult): string {
   switch (r) {
     case 'redeemed':
-      return 'Ya canjeó su café este mes.'
+      return 'Ya usó este beneficio este mes.'
     case 'not_today':
       return 'Hoy no aplica el beneficio.'
     case 'inactive_subscription':

@@ -29,7 +29,8 @@ import { Privacy } from '@/pages/Privacy'
 import { Onboarding } from '@/pages/Onboarding'
 import { NewPassword } from '@/pages/NewPassword'
 import { Join } from '@/pages/Join'
-import { MiCafe } from '@/pages/MiCafe'
+import { Benefits } from '@/pages/Benefits'
+import { BenefitDetail } from '@/pages/BenefitDetail'
 import { getInviteInfo } from '@/lib/api'
 import { Spinner } from '@/components/primitives'
 import { Button } from '@/components/ui/button'
@@ -86,7 +87,10 @@ function Gate() {
         <Route path="explore" element={<Suspense fallback={<Loading />}><Explore /></Suspense>} />
         <Route path="explore/new" element={<Suspense fallback={<Loading />}><NewCafe /></Suspense>} />
         <Route path="profile" element={<Profile />} />
-        <Route path="mi-cafe" element={<MiCafe />} />
+        <Route path="beneficios" element={<Benefits />} />
+        <Route path="beneficios/:slug" element={<BenefitDetail />} />
+        {/* Ruta del primer beneficio (diciembre 2026): quedó en correos y accesos directos. */}
+        <Route path="mi-cafe" element={<Navigate to="/beneficios" replace />} />
         <Route path="admin" element={<Suspense fallback={<Loading />}><Admin /></Suspense>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
@@ -179,7 +183,7 @@ function Root() {
       {/* Entrada a la beta por invitación (correo -> cuenta o lista de espera). */}
       <Route path="unete" element={<JoinRoute />} />
       <Route path="entrar" element={<LoginRoute />} />
-      {/* Canje del café gratis en el local: acceso con la contraseña del local, con o sin sesión de Dripo. */}
+      {/* Canje de beneficios en el local: acceso con la contraseña del local, con o sin sesión de Dripo. */}
       <Route
         path="barista"
         element={

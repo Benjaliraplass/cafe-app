@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Camera, ChevronRight, Mail, Shield } from 'lucide-react'
-import { benefitCardText, type BenefitCardText } from '@/lib/benefit'
+import { benefitsSummary, type MyBenefit } from '@/lib/benefit'
 import { useAuth } from '@/hooks/useAuth'
 import { track } from '@/lib/analytics'
-import { getMyInvites, getProfile, myBenefitHint, getTasteProfile, listMyLogs, updateEquipment, updateProfile, uploadAvatar, upsertTasteProfile, type MyInvites, type Profile as ProfileData } from '@/lib/api'
+import { getMyInvites, getProfile, myBenefits, getTasteProfile, listMyLogs, updateEquipment, updateProfile, uploadAvatar, upsertTasteProfile, type MyInvites, type Profile as ProfileData } from '@/lib/api'
 import { InvitesRow, shareInvite } from '@/components/Invites'
 import { inferTaste, type InferredTaste, type TasteProfile } from '@/lib/taste'
 import { TasteProfileCard } from '@/components/TasteProfileCard'
@@ -31,13 +31,11 @@ export function Profile() {
   const [inferred, setInferred] = useState<InferredTaste>(() => inferTaste([]))
   const [invites, setInvites] = useState<MyInvites | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [benefit, setBenefit] = useState<BenefitCardText | null>(null)
+  const [benefits, setBenefits] = useState<MyBenefit[]>([])
 
   useEffect(() => {
     if (!user) return
-    myBenefitHint()
-      .then((h) => setBenefit(benefitCardText(h)))
-      .catch(() => {})
+    myBenefits().then(setBenefits).catch(() => {})
     getMyInvites().then(setInvites).catch(() => {})
     getProfile(user.id)
       .then((p) => setProfile(p ?? { id: user.id, display_name: null, avatar_url: null, country: null, role: 'user', equipment: {}, onboarded_at: null, invite_code: '', invited_by: null, is_founder: false }))
@@ -79,7 +77,7 @@ export function Profile() {
       onSignOut={signOut}
       invites={invites}
       onShareInvite={() => shareInvite(invites?.code ?? '', 'profile')}
-      benefit={benefit}
+      benefits={benefits}
     />
   )
 }
@@ -99,7 +97,7 @@ export function ProfileView({
   onSignOut,
   invites,
   onShareInvite,
-  benefit = null,
+  benefits = [],
 }: {
   email: string
   profile: ProfileData | null
@@ -115,7 +113,7 @@ export function ProfileView({
   onSignOut: () => Promise<void>
   invites?: MyInvites | null
   onShareInvite?: () => Promise<'shared' | 'copied' | 'failed'>
-  benefit?: BenefitCardText | null
+  benefits?: MyBenefit[]
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -246,13 +244,13 @@ export function ProfileView({
         )}
       </section>
 
-      {/* Café gratis de Tostado Club: visible para todos mientras el beneficio esté activo */}
-      {benefit && (
+      {/* Beneficios de Tostado Club: visible para todos mientras haya alguno publicado */}
+      {benefits.length > 0 && (
         <div className="px-6 pt-6">
-          <Link to="/mi-cafe" className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 active:bg-muted">
+          <Link to="/beneficios" className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 active:bg-muted">
             <span className="flex min-w-0 flex-col">
-              <span className="text-[15px] font-medium">Mi café</span>
-              <span className="text-sm text-muted-foreground">{benefit.title}</span>
+              <span className="text-[15px] font-medium">Beneficios</span>
+              <span className="text-sm text-muted-foreground">{benefitsSummary(benefits)}</span>
             </span>
             <ChevronRight className="size-5 shrink-0 text-tertiary" strokeWidth={1.7} />
           </Link>

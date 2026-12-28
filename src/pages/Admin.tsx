@@ -63,14 +63,14 @@ export function Admin() {
           Cafeterías
         </Chip>
         <Chip active={tab === 'beneficio'} onClick={() => setTab('beneficio')}>
-          Café gratis
+          Beneficios
         </Chip>
       </div>
       {tab === 'metricas' && <AdminMetrics />}
       {tab === 'recetas' && <FeaturedAdmin userId={user.id} />}
       {tab === 'cafes' && <CatalogAdmin userId={user.id} />}
       {tab === 'cafeterias' && <CafesAdmin userId={user.id} />}
-      {tab === 'beneficio' && <AdminBenefits />}
+      {tab === 'beneficio' && <AdminBenefits userId={user.id} />}
     </div>
   )
 }
