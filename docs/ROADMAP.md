@@ -298,7 +298,8 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] `/beneficios`, `/beneficios/:slug` con "Activar beneficio", sección en Inicio, fila en Perfil, `/mi-cafe` redirige
 - [x] Admin → Beneficios: crear, editar y duplicar; ficha del local
 - [x] Pruebas SQL (PGlite) y de la Edge Function `benefit` con dobles, incluida la llamada de la app anterior
-- [ ] Producción, en este orden: migración, función `benefit`, merge
+- [x] Producción (2026-12-28): migración aplicada y función `benefit` v4 desplegada. Con las 416 cuentas reales: nadie ve nada hasta el 1 de enero; el 2 de enero 289 la tienen disponible y 127 bloqueada (sin suscripción activa); el 1 de febrero desaparece. La app anterior sigue funcionando
+- [ ] Merge a `main`
 - [ ] Contraseña del barista de Andariego (Admin → Beneficios → Locales) y teléfono del local en dripocoffee.com/barista con la cámara permitida
 - [ ] Foto del local de Andariego
 - [ ] Canje de prueba en producción y anularlo
