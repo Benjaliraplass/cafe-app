@@ -1,4 +1,4 @@
-// /barista: pantalla que queda abierta en el teléfono del local. Escanea el QR de "Mi café", muestra verde o
+// /barista: pantalla que queda abierta en el teléfono del local. Escanea el QR del beneficio, muestra verde o
 // rojo a pantalla completa y canjea solo al tocar "Entregar café". Acceso con la contraseña del local
 // (sesión de 30 días en este teléfono). Al barista solo le llega el nombre del cliente.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'

@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Camera, ChevronRight, Coffee as CoffeeIcon, Lock } from 'lucide-react'
+import { BookOpen, Camera, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { getTasteProfile, myBenefitHint, listCafes, listFeaturedRecipes, listMyLogs, listMyRecipes, listPublishedCoffees, type Profile, type SavedRecipe } from '@/lib/api'
+import { getTasteProfile, myBenefits, listCafes, listFeaturedRecipes, listMyLogs, listMyRecipes, listPublishedCoffees, type Profile, type SavedRecipe } from '@/lib/api'
 import type { TasteProfile } from '@/lib/taste'
-import { benefitCardText, type BenefitCardText } from '@/lib/benefit'
+import { isLocked, type MyBenefit } from '@/lib/benefit'
 import { distanceKm, formatDistance, silentPosition, type LatLng } from '@/lib/geo'
 import { recommendCoffees } from '@/lib/recommend'
 import { avatarUrl } from '@/lib/supabase'
 import { isPendingLog, type Cafe, type Coffee, type CoffeeLog, type FeaturedRecipe } from '@/lib/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorBox, Eyebrow, Title } from '@/components/primitives'
+import { BenefitCard } from '@/components/BenefitCard'
 import { CafeRow, CoffeeCard, FeaturedRecipeCard, HScroll, LogCard, SavedRecipeCard, SectionHeader } from '@/components/cards'
 
 export function Inicio() {
@@ -23,15 +24,11 @@ export function Inicio() {
   const [me, setMe] = useState<LatLng | null>(null)
   const [taste, setTaste] = useState<TasteProfile | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [benefit, setBenefit] = useState<BenefitCardText | null>(null)
+  const [benefits, setBenefits] = useState<MyBenefit[]>([])
 
   useEffect(() => {
     if (!user) return
-    // Café gratis: con el beneficio encendido, tarjeta para todos con el texto de su estado
-    // (canjear, ya canjeado, próximo día o bloqueado para quien no es suscriptor activo).
-    myBenefitHint()
-      .then((h) => setBenefit(benefitCardText(h)))
-      .catch(() => {})
+    myBenefits().then(setBenefits).catch(() => {})
     getTasteProfile(user.id).then(setTaste).catch(() => {})
     Promise.all([listFeaturedRecipes(), listPublishedCoffees(30), listMyLogs(user.id), listMyRecipes(user.id).catch(() => [] as SavedRecipe[])])
       .then(([f, c, l, r]) => {
@@ -56,7 +53,7 @@ export function Inicio() {
       cafes={cafes}
       me={me}
       error={error}
-      benefit={benefit}
+      benefits={benefits}
     />
   )
 }
@@ -71,7 +68,7 @@ export function InicioView({
   cafes,
   me,
   error,
-  benefit = null,
+  benefits = [],
 }: {
   email: string
   profile: Profile | null
@@ -82,9 +79,10 @@ export function InicioView({
   cafes: Cafe[] | null
   me: LatLng | null
   error: string | null
-  benefit?: BenefitCardText | null
+  benefits?: MyBenefit[]
 }) {
   const logsCount = logs?.length ?? 0
+  const toUse = benefits.filter((b) => b.state !== 'redeemed')
   const recent = (logs ?? []).slice(0, 8)
   const savedRecipes = (recipes ?? []).slice(0, 6)
   const recipesCount = recipes?.length ?? 0
@@ -134,21 +132,19 @@ export function InicioView({
         </div>
       )}
 
-      {/* Café gratis del mes (Tostado Club) */}
-      {benefit && (
-        <section className="px-6">
-          <Link to="/mi-cafe" className="flex items-center gap-4 rounded-[20px] bg-card px-4 py-4 transition-colors active:bg-muted">
-            <span
-              className={`flex size-11 shrink-0 items-center justify-center rounded-full ${benefit.locked ? 'bg-muted text-muted-foreground' : 'bg-foreground text-background'}`}
-            >
-              {benefit.locked ? <Lock className="size-5" strokeWidth={1.7} /> : <CoffeeIcon className="size-5" strokeWidth={1.7} />}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-[15px] font-medium">{benefit.title}</span>
-              <span className="text-sm text-muted-foreground">{benefit.subtitle}</span>
-            </span>
-            <ChevronRight className="size-5 shrink-0 text-tertiary" strokeWidth={1.7} />
-          </Link>
+      {/* Beneficios de Tostado Club: los que quedan por usar. Los ya usados viven en /beneficios. */}
+      {toUse.length > 0 && (
+        <section className="flex flex-col gap-4 px-6">
+          <SectionHeader title="Beneficios" hint={toUse.some(isLocked) ? 'Para suscriptores de Tostado Club.' : 'Por tu suscripción a Tostado Club.'} to="/beneficios" />
+          {toUse.length === 1 ? (
+            <BenefitCard b={toUse[0]} />
+          ) : (
+            <HScroll>
+              {toUse.map((b) => (
+                <BenefitCard key={b.id} b={b} className="w-[280px] shrink-0" />
+              ))}
+            </HScroll>
+          )}
         </section>
       )}
 

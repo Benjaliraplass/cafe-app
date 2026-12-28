@@ -22,7 +22,7 @@ import type {
   UserRole,
 } from './types'
 import { normalizeTaste, type TasteProfile } from './taste'
-import type { BaristaResult, BenefitHint, BenefitInfo, BenefitStatus } from './benefit'
+import type { BaristaResult, BenefitDetailData, BenefitInfo, BenefitVenue, MyBenefit } from './benefit'
 
 // ---------- Utilidades ----------
 
@@ -816,26 +816,20 @@ export interface InviteStats {
 }
 export const adminInviteStats = () => adminRpc<InviteStats>('admin_invite_stats')
 
-// ---------------- Beneficio café gratis (Tostado Club) ----------------
+// ---------------- Beneficios (Tostado Club) ----------------
 // La decisión la toman las Edge Functions `benefit` y `venue`; el cliente solo muestra.
 
-/** Estado de "Mi café" y, si está disponible, el QR firmado (vence en ~75 s). */
-export const getBenefitStatus = () => invoke<BenefitStatus>('benefit', {})
+/** Beneficios visibles hoy con el estado del usuario. Revisa la suscripción en vivo si no figura activa. */
+export const listBenefits = () => invoke<{ benefits: MyBenefit[]; email: string | null }>('benefit', { action: 'list' })
 
-/** Estado del beneficio para la tarjeta de Inicio y la fila de Perfil (solo la tabla local; Mi café revisa en vivo). */
-export async function myBenefitHint(): Promise<BenefitHint> {
-  const { data, error } = await supabase.rpc('my_benefit_hint')
+/** Un beneficio. Con `qr` y si está disponible, trae el código firmado (vence en ~75 s). */
+export const getBenefit = (slug: string, qr = false) => invoke<BenefitDetailData>('benefit', { action: 'get', slug, qr })
+
+/** Igual que listBenefits pero barata (solo la tabla local, sin Ventipay): Inicio, Perfil y seguimiento del canje. */
+export async function myBenefits(): Promise<MyBenefit[]> {
+  const { data, error } = await supabase.rpc('my_benefits')
   if (error) throw new Error(error.message)
-  const row = Array.isArray(data) ? data[0] : data
-  return {
-    benefit_active: !!row?.benefit_active,
-    subscriber: !!row?.subscriber,
-    state: row?.state ?? null,
-    next_date: row?.next_date ?? null,
-    period: row?.period ?? null,
-    venue: row?.venue ?? null,
-    venues: Number(row?.venues ?? 0),
-  }
+  return (data ?? []) as MyBenefit[]
 }
 
 /** Error de la pantalla del barista; `session` = hay que volver a pedir la contraseña. */
@@ -884,24 +878,22 @@ export const venueConfirm = (session: string, checkId: string) =>
 
 // Admin (RLS: solo is_admin() escribe; las RPC lo exigen)
 
-export interface PartnerVenue {
+export interface PartnerVenue extends BenefitVenue {
   id: string
-  name: string
-  address: string | null
   active: boolean
 }
 
 export interface AdminBenefit extends BenefitInfo {
-  slug: string
   active: boolean
+  visible_from: string | null
   venue_ids: string[]
 }
 
 export async function listBenefitsAdmin(): Promise<AdminBenefit[]> {
   const { data, error } = await supabase
     .from('benefits')
-    .select('id, slug, name, description, active, weekdays, occurrences, starts_on, ends_on, benefit_venues(venue_id)')
-    .order('created_at')
+    .select('id, slug, name, description, items, terms, active, weekdays, occurrences, starts_on, ends_on, visible_from, benefit_venues(venue_id)')
+    .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
   return (data ?? []).map(({ benefit_venues, ...b }) => ({
     ...b,
@@ -909,15 +901,30 @@ export async function listBenefitsAdmin(): Promise<AdminBenefit[]> {
   })) as AdminBenefit[]
 }
 
-export async function updateBenefit(
-  id: string,
-  fields: Pick<AdminBenefit, 'name' | 'description' | 'active' | 'weekdays' | 'occurrences' | 'starts_on' | 'ends_on'>,
-): Promise<void> {
-  const { error } = await supabase.from('benefits').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id)
-  if (error) throw new Error(error.message)
+/** Crea (sin id) o actualiza un beneficio y sus locales. El slug se fija al crear: es el enlace de la ficha. */
+export async function saveBenefit({ id, slug, venue_ids, ...fields }: Omit<AdminBenefit, 'id'> & { id?: string }): Promise<string> {
+  let benefitId = id
+  if (benefitId) {
+    const { error } = await supabase.from('benefits').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', benefitId)
+    if (error) throw new Error(error.message)
+    await setBenefitVenues(benefitId, venue_ids)
+    return benefitId
+  }
+  // Nace apagado y se enciende cuando ya tiene sus locales, para que nadie lo vea a medias.
+  const insert = (s: string) => supabase.from('benefits').insert({ ...fields, slug: s, active: false }).select('id').single()
+  let res = await insert(slug)
+  if (res.error?.code === '23505') res = await insert(`${slug}-${Math.random().toString(36).slice(2, 6)}`)
+  if (res.error) throw new Error(res.error.message)
+  benefitId = res.data.id as string
+  await setBenefitVenues(benefitId, venue_ids)
+  if (fields.active) {
+    const { error } = await supabase.from('benefits').update({ active: true }).eq('id', benefitId)
+    if (error) throw new Error(error.message)
+  }
+  return benefitId
 }
 
-export async function setBenefitVenues(benefitId: string, venueIds: string[]): Promise<void> {
+async function setBenefitVenues(benefitId: string, venueIds: string[]): Promise<void> {
   const { error: delErr } = await supabase.from('benefit_venues').delete().eq('benefit_id', benefitId).not('venue_id', 'in', `(${venueIds.join(',') || '00000000-0000-0000-0000-000000000000'})`)
   if (delErr) throw new Error(delErr.message)
   if (venueIds.length) {
@@ -928,18 +935,37 @@ export async function setBenefitVenues(benefitId: string, venueIds: string[]): P
   }
 }
 
+const VENUE_FIELDS = 'id, name, address, instagram, maps_url, photo_path, hours, active'
+
 export async function listPartnerVenues(): Promise<PartnerVenue[]> {
-  const { data, error } = await supabase.from('partner_venues').select('id, name, address, active').order('name')
+  const { data, error } = await supabase.from('partner_venues').select(VENUE_FIELDS).order('name')
   if (error) throw new Error(error.message)
   return (data ?? []) as PartnerVenue[]
 }
 
-export async function upsertPartnerVenue(v: { id?: string; name: string; address: string | null; active: boolean }): Promise<PartnerVenue> {
-  const row = { name: v.name.trim(), address: v.address?.trim() || null, active: v.active, updated_at: new Date().toISOString() }
+export async function upsertPartnerVenue(v: Omit<PartnerVenue, 'id'> & { id?: string }): Promise<PartnerVenue> {
+  const row = {
+    name: v.name.trim(),
+    address: v.address?.trim() || null,
+    instagram: v.instagram?.trim() || null,
+    maps_url: v.maps_url?.trim() || null,
+    photo_path: v.photo_path,
+    hours: v.hours,
+    active: v.active,
+    updated_at: new Date().toISOString(),
+  }
   const q = v.id ? supabase.from('partner_venues').update(row).eq('id', v.id) : supabase.from('partner_venues').insert(row)
-  const { data, error } = await q.select('id, name, address, active').single()
+  const { data, error } = await q.select(VENUE_FIELDS).single()
   if (error) throw new Error(error.message)
   return data as PartnerVenue
+}
+
+/** Foto de portada de un local (bucket público, carpeta del admin). Devuelve la ruta. */
+export async function uploadVenuePhoto(userId: string, blob: Blob): Promise<string> {
+  const path = `${userId}/venues/${Date.now()}.jpg`
+  const { error } = await supabase.storage.from(PHOTOS_BUCKET).upload(path, blob, { contentType: 'image/jpeg' })
+  if (error) throw new Error(error.message)
+  return path
 }
 
 export async function adminSetVenuePassword(venueId: string, password: string): Promise<void> {

@@ -1,7 +1,7 @@
-// Admin -> Café gratis: regla de días del beneficio, locales (con su contraseña) y canjes del mes.
+// Admin -> Beneficios: los beneficios (contenido, fechas, locales), los locales (ficha y contraseña) y los canjes del mes.
 // Todo lo escribe RLS (is_admin()) o RPC que exigen admin; aquí no se decide nada sobre canjes.
-import { useEffect, useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Camera, ChevronLeft, RefreshCw } from 'lucide-react'
 import {
   adminBenefitAttempts,
   adminBenefitRedemptions,
@@ -12,9 +12,10 @@ import {
   benefitRuleDates,
   listBenefitsAdmin,
   listPartnerVenues,
-  setBenefitVenues,
+  saveBenefit,
+  slugify,
   syncVentipayNow,
-  updateBenefit,
+  uploadVenuePhoto,
   upsertPartnerVenue,
   type AdminBenefit,
   type AdminRedemption,
@@ -22,18 +23,20 @@ import {
   type VenueStatus,
   type VentipaySummary,
 } from '@/lib/api'
-import { MONTHS, RULE_PRESETS, WEEKDAY_SHORT, parseDay, periodLabel, ruleText, santiagoPeriod } from '@/lib/benefit'
+import { MONTHS, RULE_PRESETS, WEEKDAY_SHORT, dayLabel, parseDay, periodLabel, santiagoPeriod, type VenueHours } from '@/lib/benefit'
+import { imageToJpegBase64 } from '@/lib/image'
+import { photoUrl } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { ErrorBox, Field, SectionTitle, Spinner, StatTile } from '@/components/primitives'
+import { ErrorBox, Field, Photo, SectionTitle, Spinner, StatTile } from '@/components/primitives'
 
-type Sub = 'beneficio' | 'locales' | 'canjes'
+type Sub = 'beneficios' | 'locales' | 'canjes'
 
-export function AdminBenefits() {
-  const [sub, setSub] = useState<Sub>('beneficio')
+export function AdminBenefits({ userId }: { userId: string }) {
+  const [sub, setSub] = useState<Sub>('beneficios')
   const [venues, setVenues] = useState<PartnerVenue[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const loadVenues = () => listPartnerVenues().then(setVenues).catch((e) => setError(e.message))
@@ -44,8 +47,8 @@ export function AdminBenefits() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex gap-2">
-        <Chip active={sub === 'beneficio'} onClick={() => setSub('beneficio')}>
-          Beneficio
+        <Chip active={sub === 'beneficios'} onClick={() => setSub('beneficios')}>
+          Beneficios
         </Chip>
         <Chip active={sub === 'locales'} onClick={() => setSub('locales')}>
           Locales
@@ -59,8 +62,8 @@ export function AdminBenefits() {
         <Spinner />
       ) : (
         <>
-          {sub === 'beneficio' && <BenefitConfig venues={venues} />}
-          {sub === 'locales' && <VenuesAdmin venues={venues} onChange={loadVenues} />}
+          {sub === 'beneficios' && <BenefitsAdmin venues={venues} />}
+          {sub === 'locales' && <VenuesAdmin userId={userId} venues={venues} onChange={loadVenues} />}
           {sub === 'canjes' && <RedemptionsAdmin venues={venues} />}
         </>
       )}
@@ -68,7 +71,7 @@ export function AdminBenefits() {
   )
 }
 
-// ---------------- Beneficio y regla de días ----------------
+// ---------------- Beneficios ----------------
 
 /** Hoy en Santiago (YYYY-MM-DD). */
 function santiagoToday(): string {
@@ -77,57 +80,140 @@ function santiagoToday(): string {
 
 const toggle = (xs: number[], x: number) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x].sort((a, b) => a - b))
 
-function BenefitConfig({ venues }: { venues: PartnerVenue[] }) {
-  const [benefit, setBenefit] = useState<AdminBenefit | null>(null)
-  const [form, setForm] = useState<AdminBenefit | null>(null)
+export type BenefitForm = Omit<AdminBenefit, 'id'> & { id?: string }
+
+const emptyBenefit: BenefitForm = {
+  slug: '',
+  name: 'Café gratis',
+  description: '1 café en base a espresso',
+  items: [],
+  terms: null,
+  active: false,
+  weekdays: [],
+  occurrences: [],
+  starts_on: null,
+  ends_on: null,
+  visible_from: null,
+  venue_ids: [],
+}
+
+/** En qué está un beneficio hoy, con la misma precedencia que la base (apagado, terminado, fechas). */
+export function adminBenefitStatus(b: Pick<AdminBenefit, 'active' | 'starts_on' | 'ends_on' | 'visible_from'>, today = santiagoToday()): string {
+  const y = Number(today.slice(0, 4))
+  if (!b.active) return 'Apagado'
+  if (b.ends_on && today > b.ends_on) return `Terminó el ${dayLabel(b.ends_on, y)}`
+  if (b.visible_from && today < b.visible_from) return `Programado: se muestra el ${dayLabel(b.visible_from, y)}`
+  if (b.starts_on && today < b.starts_on) return `Anunciado: parte el ${dayLabel(b.starts_on, y)}`
+  return b.ends_on ? `Vigente hasta el ${dayLabel(b.ends_on, y)}` : 'Vigente'
+}
+
+function BenefitsAdmin({ venues }: { venues: PartnerVenue[] }) {
+  const [benefits, setBenefits] = useState<AdminBenefit[] | null>(null)
+  const [editing, setEditing] = useState<BenefitForm | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => listBenefitsAdmin().then(setBenefits).catch((e) => setError(e.message))
+  useEffect(() => {
+    load()
+  }, [])
+
+  if (editing) {
+    return (
+      <BenefitEditor
+        key={editing.id ?? 'new'}
+        initial={editing}
+        venues={venues}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null)
+          load()
+        }}
+      />
+    )
+  }
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <SectionTitle>Beneficios</SectionTitle>
+          <p className="text-sm text-muted-foreground">Cada uno da 1 canje por persona al mes. Pueden correr varios a la vez.</p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => setEditing(emptyBenefit)}>
+          Nuevo
+        </Button>
+      </div>
+      <ErrorBox message={error} />
+      {benefits === null ? (
+        !error && <Spinner />
+      ) : benefits.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No hay beneficios creados.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {benefits.map((b) => (
+            <li key={b.id} className="flex flex-col gap-3 rounded-[20px] bg-card p-4">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[17px] font-medium leading-tight">
+                  {b.name} · {venues.filter((v) => b.venue_ids.includes(v.id)).map((v) => v.name).join(', ') || 'sin local'}
+                </span>
+                <span className="text-sm text-muted-foreground">{adminBenefitStatus(b)}</span>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => setEditing(b)}>
+                  Editar
+                </Button>
+                {/* Mismo contenido para otro mes u otro local: nace apagado y sin fechas. */}
+                <Button size="sm" variant="ghost" onClick={() => setEditing({ ...b, id: undefined, slug: '', active: false, starts_on: null, ends_on: null, visible_from: null })}>
+                  Duplicar
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export function BenefitEditor({ initial, venues, onClose, onSaved }: { initial: BenefitForm; venues: PartnerVenue[]; onClose: () => void; onSaved: () => void }) {
+  const [form, setForm] = useState<BenefitForm>(initial)
+  // Texto crudo mientras se escribe: separar por comas en cada tecla impediría escribir la coma.
+  const [itemsText, setItemsText] = useState(initial.items.join(', '))
   const [preview, setPreview] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    listBenefitsAdmin()
-      .then((bs) => {
-        setBenefit(bs[0] ?? null)
-        setForm(bs[0] ?? null)
-      })
-      .catch((e) => setError(e.message))
-  }, [])
 
   // Vista previa de los próximos 2 meses (desde el 1 del mes actual), calculada por la misma función que valida.
-  const ruleKey = form ? JSON.stringify([form.weekdays, form.occurrences, form.starts_on, form.ends_on]) : ''
+  const ruleKey = JSON.stringify([form.weekdays, form.occurrences, form.starts_on, form.ends_on])
   useEffect(() => {
-    if (!form) return
     const today = santiagoToday()
-    const from = `${today.slice(0, 7)}-01`
+    // Desde el mes en curso o, si parte después, desde el mes en que parte.
+    const first = form.starts_on && form.starts_on > today ? form.starts_on : today
+    const from = `${first.slice(0, 7)}-01`
     const id = setTimeout(() => {
       benefitRuleDates(from, 62, form)
-        .then((ds) => setPreview(ds.filter((d) => d.slice(0, 7) <= nextPeriod(today.slice(0, 7)))))
+        .then((ds) => setPreview(ds.filter((d) => d.slice(0, 7) <= nextPeriod(first.slice(0, 7)))))
         .catch((e) => setError(e.message))
     }, 250)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ruleKey])
 
-  if (error && !form) return <ErrorBox message={error} />
-  if (!form || !benefit) return benefit === null && !error ? <Spinner /> : <p className="text-sm text-muted-foreground">No hay beneficios creados.</p>
-
-  const set = (patch: Partial<AdminBenefit>) => {
-    setSaved(false)
-    setForm({ ...form, ...patch })
-  }
+  const set = (patch: Partial<BenefitForm>) => setForm({ ...form, ...patch })
   const presetKey = RULE_PRESETS.find((p) => sameRule(p.rule, form))?.key
+  const datesOk = !form.starts_on || !form.ends_on || form.ends_on >= form.starts_on
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <SectionTitle>{benefit.name}</SectionTitle>
-        <p className="text-sm text-muted-foreground">
-          {form.active ? 'Activo' : 'Apagado'} · disponible {ruleText(form)}.
-        </p>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onClose} aria-label="Volver a los beneficios" className="-ml-2 flex size-10 items-center justify-center rounded-full active:bg-card">
+          <ChevronLeft className="size-6" strokeWidth={1.6} />
+        </button>
+        <div className="flex flex-col">
+          <SectionTitle>{form.id ? 'Editar beneficio' : 'Nuevo beneficio'}</SectionTitle>
+          <p className="text-sm text-muted-foreground">{adminBenefitStatus(form)}</p>
+        </div>
       </div>
 
-      <Field label="Estado" hint="Apagado: nadie ve Mi café ni puede canjear.">
+      <Field label="Estado" hint="Apagado: nadie lo ve ni puede canjearlo.">
         <div className="flex gap-2">
           <Chip active={form.active} onClick={() => set({ active: true })}>
             Activo
@@ -138,11 +224,45 @@ function BenefitConfig({ venues }: { venues: PartnerVenue[] }) {
         </div>
       </Field>
 
-      <Field label="Nombre">
+      <Field label="Locales donde se canjea" hint={venues.length ? undefined : 'Primero crea el local en la pestaña Locales.'}>
+        <div className="flex flex-wrap gap-2">
+          {venues.map((v) => (
+            <Chip
+              key={v.id}
+              active={form.venue_ids.includes(v.id)}
+              onClick={() => set({ venue_ids: form.venue_ids.includes(v.id) ? form.venue_ids.filter((x) => x !== v.id) : [...form.venue_ids, v.id] })}
+            >
+              {v.name}
+              {!v.active && ' (inactivo)'}
+            </Chip>
+          ))}
+        </div>
+      </Field>
+
+      <Field label="Nombre" hint="Corto. El local se muestra aparte.">
         <Input value={form.name} onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      <Field label="Descripción" hint="La ven el cliente y el barista.">
+      <Field label="Qué puede elegir (opcional)" hint="Separado por comas: Espresso, Americano, Flat white.">
+        <Input value={itemsText} onChange={(e) => setItemsText(e.target.value)} />
+      </Field>
+      <Field label="Descripción" hint="La ve el barista al escanear y el cliente bajo su código.">
         <Textarea rows={2} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+      </Field>
+      <Field label="Condiciones extra (opcional)" hint="Una por línea. Suscripción, límite y fechas ya se muestran solas.">
+        <Textarea rows={2} value={form.terms ?? ''} onChange={(e) => set({ terms: e.target.value || null })} />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Se usa desde">
+          <Input type="date" value={form.starts_on ?? ''} onChange={(e) => set({ starts_on: e.target.value || null })} />
+        </Field>
+        <Field label="Hasta (inclusive)">
+          <Input type="date" value={form.ends_on ?? ''} onChange={(e) => set({ ends_on: e.target.value || null })} />
+        </Field>
+      </div>
+      {!datesOk && <p className="-mt-3 text-sm text-destructive">La fecha de término es anterior al inicio.</p>}
+      <Field label="Se muestra desde (opcional)" hint="Vacío: se ve apenas lo actives y, si todavía no parte, aparece en «Próximamente».">
+        <Input type="date" value={form.visible_from ?? ''} onChange={(e) => set({ visible_from: e.target.value || null })} />
       </Field>
 
       <Field label="Regla de días">
@@ -172,62 +292,43 @@ function BenefitConfig({ venues }: { venues: PartnerVenue[] }) {
           ))}
         </div>
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Desde (opcional)">
-          <Input type="date" value={form.starts_on ?? ''} onChange={(e) => set({ starts_on: e.target.value || null })} />
-        </Field>
-        <Field label="Hasta (opcional)">
-          <Input type="date" value={form.ends_on ?? ''} onChange={(e) => set({ ends_on: e.target.value || null })} />
-        </Field>
-      </div>
-
       <div className="flex flex-col gap-3 rounded-2xl bg-card px-4 py-4">
         <span className="text-[15px] font-medium">Días válidos en los próximos 2 meses</span>
         {preview === null ? <Spinner /> : <RulePreview dates={preview} />}
       </div>
 
-      <Field label="Locales donde se canjea">
-        <div className="flex flex-wrap gap-2">
-          {venues.map((v) => (
-            <Chip
-              key={v.id}
-              active={form.venue_ids.includes(v.id)}
-              onClick={() => set({ venue_ids: form.venue_ids.includes(v.id) ? form.venue_ids.filter((x) => x !== v.id) : [...form.venue_ids, v.id] })}
-            >
-              {v.name}
-              {!v.active && ' (inactivo)'}
-            </Chip>
-          ))}
-        </div>
-      </Field>
-
       <ErrorBox message={error} />
+      {form.active && form.venue_ids.length === 0 && <p className="text-sm text-destructive">Elige al menos un local para activarlo.</p>}
       <Button
-        disabled={saving || !form.name.trim()}
+        disabled={saving || !form.name.trim() || !datesOk || (form.active && form.venue_ids.length === 0)}
         onClick={async () => {
           setSaving(true)
           setError(null)
           try {
-            await updateBenefit(form.id, {
+            const venueName = venues.find((v) => v.id === form.venue_ids[0])?.name ?? form.name
+            await saveBenefit({
+              id: form.id,
+              slug: form.slug || slugify(`${venueName} ${periodLabel((form.starts_on ?? santiagoToday()).slice(0, 7))}`),
               name: form.name.trim(),
               description: form.description.trim() || '1 café en base a espresso',
+              items: itemsText.split(',').map((i) => i.trim()).filter(Boolean),
+              terms: form.terms?.trim() || null,
               active: form.active,
               weekdays: form.weekdays,
               occurrences: form.occurrences,
               starts_on: form.starts_on,
               ends_on: form.ends_on,
+              visible_from: form.visible_from,
+              venue_ids: form.venue_ids,
             })
-            await setBenefitVenues(form.id, form.venue_ids)
-            setBenefit(form)
-            setSaved(true)
+            onSaved()
           } catch (e) {
             setError(e instanceof Error ? e.message : 'No se pudo guardar')
-          } finally {
             setSaving(false)
           }
         }}
       >
-        {saving ? 'Guardando...' : saved ? 'Guardado' : 'Guardar beneficio'}
+        {saving ? 'Guardando...' : form.id ? 'Guardar beneficio' : 'Crear beneficio'}
       </Button>
     </section>
   )
@@ -275,7 +376,7 @@ export function RulePreview({ dates }: { dates: string[] }) {
 
 // ---------------- Locales ----------------
 
-function VenuesAdmin({ venues, onChange }: { venues: PartnerVenue[]; onChange: () => void }) {
+function VenuesAdmin({ userId, venues, onChange }: { userId: string; venues: PartnerVenue[]; onChange: () => void }) {
   const [status, setStatus] = useState<VenueStatus[]>([])
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const loadStatus = () => adminVenueStatus().then(setStatus).catch(() => {})
@@ -298,6 +399,7 @@ function VenuesAdmin({ venues, onChange }: { venues: PartnerVenue[]; onChange: (
       </div>
       {editing === 'new' && (
         <VenueForm
+          userId={userId}
           onDone={() => {
             setEditing(null)
             onChange()
@@ -312,6 +414,7 @@ function VenuesAdmin({ venues, onChange }: { venues: PartnerVenue[]; onChange: (
             <li key={v.id} className="flex flex-col gap-3 rounded-[20px] bg-card p-4">
               {editing === v.id ? (
                 <VenueForm
+                  userId={userId}
                   venue={v}
                   status={st}
                   onDone={() => {
@@ -345,21 +448,85 @@ function VenuesAdmin({ venues, onChange }: { venues: PartnerVenue[]; onChange: (
   )
 }
 
-function VenueForm({ venue, status, onDone }: { venue?: PartnerVenue; status?: VenueStatus; onDone: () => void }) {
+export function VenueForm({ userId, venue, status, onDone }: { userId: string; venue?: PartnerVenue; status?: VenueStatus; onDone: () => void }) {
   const [name, setName] = useState(venue?.name ?? '')
   const [address, setAddress] = useState(venue?.address ?? '')
+  const [instagram, setInstagram] = useState(venue?.instagram ?? '')
+  const [mapsUrl, setMapsUrl] = useState(venue?.maps_url ?? '')
+  const [hours, setHours] = useState<VenueHours>(venue?.hours ?? {})
+  const [photo, setPhoto] = useState(venue?.photo_path ?? null)
+  const [uploading, setUploading] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
   const [active, setActive] = useState(venue?.active ?? true)
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const hoursOk = Object.values(hours).every(([a, z]) => a && z && a < z)
+  const mapsOk = !mapsUrl.trim() || /^https:\/\//.test(mapsUrl.trim())
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return
+    setUploading(true)
+    setError(null)
+    try {
+      const { blob } = await imageToJpegBase64(file, 1280, 0.85)
+      setPhoto(await uploadVenuePhoto(userId, blob))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo subir la foto')
+    } finally {
+      setUploading(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="relative">
+        <Photo src={photoUrl(photo)} className="aspect-[2/1] w-full rounded-[16px]" />
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pickPhoto(e.target.files?.[0])} />
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-background px-3 py-2 text-xs font-medium">
+          <Camera className="size-3.5" /> {uploading ? 'Subiendo...' : photo ? 'Cambiar foto' : 'Agregar foto'}
+        </button>
+      </div>
       <Field label="Nombre">
         <Input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="Dirección" hint="La ve el cliente en Mi café.">
+      <Field label="Dirección" hint="La ve el cliente en la ficha del beneficio.">
         <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Av. Apoquindo 2730, Las Condes" />
+      </Field>
+      <Field label="Enlace de Google Maps (opcional)" hint={mapsOk ? 'Sin enlace, «Cómo llegar» busca la dirección.' : 'Tiene que empezar con https://'}>
+        <Input type="url" inputMode="url" value={mapsUrl} onChange={(e) => setMapsUrl(e.target.value)} />
+      </Field>
+      <Field label="Instagram (opcional)">
+        <Input value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="andariegocoffee.cl" autoCapitalize="none" />
+      </Field>
+      <Field label="Horario" hint={hoursOk ? 'Informativo: no bloquea el canje. Sin ningún día marcado, no se muestra.' : 'Revisa las horas: el cierre va después de la apertura.'}>
+        <div className="flex flex-col gap-2">
+          {WEEKDAY_SHORT.map((d, i) => {
+            const k = String(i + 1)
+            const h = hours[k]
+            const setDay = (v: [string, string] | null) => {
+              const next = { ...hours }
+              if (v) next[k] = v
+              else delete next[k]
+              setHours(next)
+            }
+            return (
+              <div key={d} className="flex min-h-10 items-center gap-2">
+                <Chip active={!!h} className="w-14 justify-center px-0" onClick={() => setDay(h ? null : (hours[String(i)] ?? ['09:00', '18:00']))}>
+                  {d}
+                </Chip>
+                {h ? (
+                  <>
+                    <Input type="time" aria-label={`${d}: abre`} className="h-10 min-w-0 flex-1 px-3" value={h[0]} onChange={(e) => setDay([e.target.value, h[1]])} />
+                    <Input type="time" aria-label={`${d}: cierra`} className="h-10 min-w-0 flex-1 px-3" value={h[1]} onChange={(e) => setDay([h[0], e.target.value])} />
+                  </>
+                ) : (
+                  <span className="text-sm text-muted-foreground">Cerrado</span>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </Field>
       <Field label="Estado">
         <div className="flex gap-2">
@@ -381,12 +548,21 @@ function VenueForm({ venue, status, onDone }: { venue?: PartnerVenue; status?: V
       <div className="flex gap-2">
         <Button
           className="flex-1"
-          disabled={busy || !name.trim() || (password.length > 0 && password.length < 8)}
+          disabled={busy || uploading || !hoursOk || !mapsOk || !name.trim() || (password.length > 0 && password.length < 8)}
           onClick={async () => {
             setBusy(true)
             setError(null)
             try {
-              const v = await upsertPartnerVenue({ id: venue?.id, name, address, active })
+              const v = await upsertPartnerVenue({
+                id: venue?.id,
+                name,
+                address,
+                instagram,
+                maps_url: mapsUrl,
+                photo_path: photo,
+                hours: Object.keys(hours).length ? hours : null,
+                active,
+              })
               if (password) await adminSetVenuePassword(v.id, password)
               onDone()
             } catch (e) {
@@ -409,7 +585,7 @@ function VenueForm({ venue, status, onDone }: { venue?: PartnerVenue; status?: V
 // ---------------- Canjes ----------------
 
 const ATTEMPT_LABELS: Record<string, string> = {
-  redeemed: 'Ya canjeó este mes',
+  redeemed: 'Ya lo usó este mes',
   not_today: 'Hoy no aplica',
   no_subscription: 'Correo sin suscripción',
   inactive_subscription: 'Suscripción no activa',
@@ -533,7 +709,7 @@ function RedemptionsAdmin({ venues }: { venues: PartnerVenue[] }) {
                       size="sm"
                       variant="ghost"
                       onClick={async () => {
-                        const reason = prompt('Motivo de la anulación (el cliente recupera su café del mes):')
+                        const reason = prompt('Motivo de la anulación (el cliente recupera su beneficio del mes):')
                         if (!reason?.trim()) return
                         try {
                           await adminVoidRedemption(r.id, reason.trim())

@@ -5,7 +5,7 @@ import { lookupEmail, type SubscriberRow, ventipayKey } from "./ventipay.ts";
 
 // ---------------------------------------------------------------------------------------------------------
 // Token del QR: v1.<payload base64url>.<HMAC-SHA256 base64url>. Payload { u: user_id, b: benefit_id, e: exp (s) }.
-// Secret BENEFIT_QR_SECRET. Vive 75 s; "Mi café" lo renueva cada 55 s. Un pantallazo vence solo.
+// Secret BENEFIT_QR_SECRET. Vive 75 s; la ficha del beneficio lo renueva cada 55 s. Un pantallazo vence solo.
 // ---------------------------------------------------------------------------------------------------------
 export const QR_TTL_SECONDS = 75;
 
