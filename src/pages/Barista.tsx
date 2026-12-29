@@ -364,6 +364,7 @@ function FullScreen({ className, children }: { className: string; children: Reac
 function LoginPanel({ error, onLogin }: { error: string | null; onLogin: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-8 px-6 pt-[max(env(safe-area-inset-top),48px)] pb-8">
       <Logo className="h-7 w-auto self-start" />
@@ -382,8 +383,11 @@ function LoginPanel({ error, onLogin }: { error: string | null; onLogin: (passwo
         }}
       >
         <Field label="Contraseña del local">
-          <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+          <Input type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
         </Field>
+        <button type="button" aria-pressed={show} className="-mt-1 self-start text-sm font-medium underline underline-offset-4" onClick={() => setShow(!show)}>
+          {show ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        </button>
         <ErrorBox message={error} />
         <Button type="submit" disabled={!password || busy}>
           {busy ? 'Entrando...' : 'Entrar'}

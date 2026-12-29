@@ -66,7 +66,7 @@ export function venueLabel(venues: Pick<BenefitVenue, 'name'>[]): string {
 
 /** Estado en dos o tres palabras, para la etiqueta de la tarjeta. */
 export function stateLabel(b: MyBenefit): string {
-  if (isUpcoming(b)) return `Desde el ${shortDay(b.starts_on!)}`
+  if (isUpcoming(b)) return `Próximamente · ${dayLabel(b.starts_on!)}`
   switch (b.state) {
     case 'available':
       return 'Disponible'

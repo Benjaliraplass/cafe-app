@@ -284,9 +284,11 @@ function sampleBenefits(state: string | null, n: number): MyBenefit[] {
     ...base, id, slug: id, items: [], description: '1 café en base a espresso', starts_on: null, ends_on: null, ...over,
     venues: [{ name, address: 'Av. Apoquindo 2730, Las Condes', instagram: null, maps_url: null, photo_path: null, hours: null }],
   })
+  // `upcoming_locked`: anunciado y visto por alguien sin suscripción.
   const s = !state || state === 'mix' ? 'available' : state
   const first: MyBenefit =
     s === 'upcoming' ? { ...base, today: '2026-12-29', state: 'not_today', next_date: '2027-01-02' }
+    : s === 'upcoming_locked' ? { ...base, today: '2026-12-29', state: 'no_subscription' }
     : s === 'not_today' ? { ...base, weekdays: [3], state: 'not_today', next_date: '2027-01-06' }
     : { ...base, state: s as BenefitState }
   const locked = s === 'no_subscription' || s === 'inactive_subscription'
