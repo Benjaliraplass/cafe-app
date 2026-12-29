@@ -143,7 +143,7 @@ export function BenefitDetailView({
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
             <BenefitBadge b={b} className={available ? undefined : 'bg-muted'} />
-            {/* Con "Desde el sáb 2 de enero" en la etiqueta, la vigencia completa aclara hasta cuándo. */}
+            {/* Con "Próximamente · 2 de enero" en la etiqueta, la vigencia completa aclara hasta cuándo. */}
             <span>{validityText(b)}</span>
           </div>
         </header>
