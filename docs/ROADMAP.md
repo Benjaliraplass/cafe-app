@@ -303,6 +303,8 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Beneficio de Bourbon Coffee Roasters (Ñuñoa, 2 al 31 de enero de 2027): migración `20261229120000_beneficio_bourbon.sql` y prueba de los dos a la vez
 - [x] Migración de Bourbon aplicada en producción (2026-12-29): el 2 de enero 291 de 421 cuentas tendrán disponibles los dos beneficios; hasta entonces no se ven
 - [x] Los dos beneficios se anuncian desde el 2026-12-29 (`visible_from` vacío en producción): los ven las 421 cuentas en Inicio y Beneficios con la etiqueta «Próximamente · 2 de enero»; se canjean desde el 2 de enero y solo con suscripción activa
+- [x] Tarjetas con botón «Canjear» o «Ver más»; en la ficha, el botón se ve deshabilitado hasta la fecha de inicio y los beneficios se recargan al volver a la app
+- [x] Revisión de la experiencia (2026-12-29): aviso de inicio unificado junto al botón, vigencia sin repetir el año, paso extra en «Cómo usarlo» para quien no tiene suscripción y «Mostrar contraseña» en `/barista`. En la base de producción el canje abre el 2 de enero a las 00:00 y cierra el 31 a las 23:59 de Santiago
 - [ ] Confirmar el horario del viernes de Bourbon (se asumió 9:00 a 20:30)
 - [x] Contraseñas de barista de Andariego y Bourbon creadas (2026-12-29)
 - [ ] Teléfono de Bourbon en dripocoffee.com/barista

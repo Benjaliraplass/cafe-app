@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { getTasteProfile, myBenefits, listCafes, listFeaturedRecipes, listMyLogs, listMyRecipes, listPublishedCoffees, type Profile, type SavedRecipe } from '@/lib/api'
 import type { TasteProfile } from '@/lib/taste'
 import { isLocked, type MyBenefit } from '@/lib/benefit'
+import { useOnVisible } from '@/hooks/useOnVisible'
 import { distanceKm, formatDistance, silentPosition, type LatLng } from '@/lib/geo'
 import { recommendCoffees } from '@/lib/recommend'
 import { avatarUrl } from '@/lib/supabase'
@@ -41,6 +42,9 @@ export function Inicio() {
     listCafes().then(setCafes).catch(() => setCafes([]))
     silentPosition().then(setMe)
   }, [user])
+  useOnVisible(() => {
+    if (user) myBenefits().then(setBenefits).catch(() => {})
+  })
 
   return (
     <InicioView

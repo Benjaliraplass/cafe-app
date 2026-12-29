@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { listBenefits } from '@/lib/api'
 import { track } from '@/lib/analytics'
+import { useOnVisible } from '@/hooks/useOnVisible'
 import { groupBenefits, isLocked, type MyBenefit } from '@/lib/benefit'
 import { BenefitCard } from '@/components/BenefitCard'
 import { SubscribePanel } from '@/components/SubscribePanel'
@@ -35,6 +36,7 @@ export function Benefits() {
   useEffect(() => {
     load()
   }, [load])
+  useOnVisible(load)
 
   return <BenefitsView benefits={benefits} email={email} error={error} onRetry={load} />
 }

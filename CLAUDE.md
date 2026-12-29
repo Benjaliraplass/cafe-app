@@ -65,6 +65,7 @@ src/
   components/QrCode.tsx  QR con isotipo (uqr) + withQrUtm; lo usan DesktopGate y Landing (chunks lazy)
   pages/DesktopGate.tsx  escritorio (>=1024 px con mouse): invitación a abrir Dripo en el teléfono con QR (uqr, chunk aparte); +DesktopGateView para preview
   hooks/useIsDesktop.ts  media query de escritorio
+  hooks/useOnVisible.ts  vuelve a cargar al regresar a la app (los beneficios cambian de estado solos por fecha)
   pages/Join.tsx       /unete: entrada a la beta por invitación (correo -> cuenta o lista de espera); +JoinView para preview
   pages/               Login (correo + Google, sin registro; en /entrar y en rutas privadas sin sesión), Inicio (+InicioView), Home = Mis cafés en /logs (+HomeView), Scan, EditLog, LogDetail (+LogDetailView, RecipeCard),
                        Recipes (+RecipesView), FeaturedRecipe (/r/:slug, /featured), PublicCoffee (/c/:id, /catalog), Privacy (/privacidad, pública), NewPassword (/nueva-contrasena: destino del enlace de recuperación y "Cambiar contraseña" desde Perfil), Explore (+ExploreView, mapa), NewCafe (/explore/new), Profile (+ProfileView), Admin (/admin, solo rol admin; lazy)

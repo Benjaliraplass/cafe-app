@@ -9,6 +9,7 @@ import {
   isLocked,
   isUpcoming,
   openStatus,
+  parseDay,
   ruleText,
   santiagoClock,
   validityText,
@@ -18,6 +19,7 @@ import {
   type MyBenefit,
 } from '@/lib/benefit'
 import { instagramUrl } from '@/lib/geo'
+import { useOnVisible } from '@/hooks/useOnVisible'
 import { BenefitBadge, VenueCover } from '@/components/BenefitCard'
 import { SubscribePanel } from '@/components/SubscribePanel'
 import { QrCode } from '@/components/QrCode'
@@ -54,6 +56,9 @@ export function BenefitDetail() {
   useEffect(() => {
     load()
   }, [load])
+  useOnVisible(() => {
+    if (!active) load()
+  })
 
   return (
     <>
@@ -128,6 +133,7 @@ export function BenefitDetailView({
 
   const locked = isLocked(b)
   const available = b.state === 'available'
+  const soon = !locked && isUpcoming(b)
   const place = venueLabel(b.venues)
   const closed = available && b.venues.length === 1 ? openStatus(b.venues[0].hours) : null
   return (
@@ -154,7 +160,7 @@ export function BenefitDetailView({
           <SubscribePanel state={b.state} email={email} from="beneficio" onRetry={onRetry} />
         </div>
       )}
-      {!locked && !available && (
+      {!locked && !available && !soon && (
         <div className="px-6">
           <StateNote b={b} />
         </div>
@@ -179,7 +185,7 @@ export function BenefitDetailView({
       <section className={b.state === 'redeemed' && !b.next_date ? 'hidden' : 'flex flex-col gap-4 px-6'}>
         <SectionTitle className="text-[20px]">Cómo usarlo</SectionTitle>
         <ol className="flex flex-col gap-3.5">
-          {[`Ve a ${b.venues.length > 1 ? 'uno de los locales' : place} y pide tu café.`, 'Toca «Activar beneficio» y muestra el código al barista.', 'El barista lo escanea y te entrega el café. Listo.'].map((t, i) => (
+          {[...(locked ? ['Ten tu suscripción a Tostado Club activa, con el mismo correo que usas en Dripo.'] : []), `Ve a ${b.venues.length > 1 ? 'uno de los locales' : place} y pide tu café.`, 'Toca «Activar beneficio» y muestra el código al barista.', 'El barista lo escanea y te entrega el café. Listo.'].map((t, i) => (
             <li key={t} className="flex items-start gap-3">
               <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[13px] font-medium">
                 {i + 1}
@@ -208,16 +214,18 @@ export function BenefitDetailView({
         </ul>
       </section>
 
-      {available && (
+      {(available || soon) && (
         <>
           {/* Aire para que la barra fija no tape las condiciones. */}
           <div aria-hidden className="h-6" />
           <div data-action-bar className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),12px)]">
             <div className="glass-solid flex w-full max-w-md flex-col gap-2 rounded-[24px] p-2">
               <p className="px-3 pt-1.5 text-center text-[13px] leading-snug text-muted-foreground">
-                {closed && !closed.open ? `${closed.text}.` : 'Actívalo en el local. Se usa solo cuando te entregan el café.'}
+                {soon ? `Podrás activarlo desde el ${weekdayName(b.starts_on!)} ${dayLabel(b.starts_on!)}.` : closed && !closed.open ? `${closed.text}.` : 'Actívalo en el local. Se usa solo cuando te entregan el café.'}
               </p>
-              <Button onClick={onActivate}>Activar beneficio</Button>
+              <Button disabled={soon} onClick={onActivate}>
+                Activar beneficio
+              </Button>
             </div>
           </div>
         </>
@@ -226,15 +234,10 @@ export function BenefitDetailView({
   )
 }
 
-/** Usado, por comenzar o día que no aplica: qué pasa y cuándo se puede. */
+/** Usado o día que no aplica: qué pasa y cuándo se puede. Por comenzar lo dice la barra del botón. */
 function StateNote({ b }: { b: MyBenefit }) {
   const refYear = Number(b.today.slice(0, 4))
   const day = (d: string) => `${weekdayName(d)} ${dayLabel(d, refYear)}`
-  if (isUpcoming(b)) {
-    return (
-      <Note title={`Comienza el ${weekdayName(b.starts_on!)} ${dayLabel(b.starts_on!, Number(b.starts_on!.slice(0, 4)))}`}>Ese día podrás activarlo desde aquí.</Note>
-    )
-  }
   if (b.state === 'redeemed') {
     return <Note title="Ya usaste este beneficio">{b.next_date ? `Vuelve a estar disponible el ${dayLabel(b.next_date, refYear)}.` : 'Era por una sola vez. Revisa si hay otros vigentes.'}</Note>
   }
@@ -262,7 +265,7 @@ function conditions(b: MyBenefit): string[] {
     'Exclusivo para suscriptores activos de Tostado Club.',
     oneMonth ? '1 café por persona.' : '1 café por persona al mes.',
     b.starts_on && b.ends_on
-      ? `Válido del ${dayLabel(b.starts_on, refYear)} al ${dayLabel(b.ends_on, refYear)}, en el horario del local.`
+      ? `Válido del ${oneMonth ? parseDay(b.starts_on).d : dayLabel(b.starts_on, refYear)} al ${dayLabel(b.ends_on, refYear)}, en el horario del local.`
       : b.ends_on
         ? `Válido hasta el ${dayLabel(b.ends_on, refYear)}, en el horario del local.`
         : 'Válido en el horario del local.',

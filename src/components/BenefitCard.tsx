@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Check, Coffee as CoffeeIcon, Lock } from 'lucide-react'
 import { photoUrl } from '@/lib/supabase'
 import { dayLabel, isLocked, openStatus, stateLabel, validityText, venueLabel, type MyBenefit } from '@/lib/benefit'
+import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 /** Portada del local: su foto o, si no hay, un fondo oscuro con la taza (nunca una foto que no sea del lugar). */
@@ -57,6 +58,10 @@ export function BenefitCard({ b, className }: { b: MyBenefit; className?: string
         <span className="text-[18px] font-medium leading-snug tracking-[-0.01em]">{b.name}</span>
         <span className="text-sm text-muted-foreground">{meta}</span>
       </div>
+      {/* Parece botón, pero el enlace es la tarjeta completa. El canje se activa en la ficha. */}
+      <span className={cn(buttonVariants({ variant: b.state === 'available' ? 'default' : 'outline', size: 'sm' }), 'mt-auto w-full')}>
+        {b.state === 'available' ? 'Canjear' : 'Ver más'}
+      </span>
     </Link>
   )
 }
