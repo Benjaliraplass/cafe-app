@@ -307,6 +307,7 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Revisión de la experiencia (2026-12-29): aviso de inicio unificado junto al botón, vigencia sin repetir el año, paso extra en «Cómo usarlo» para quien no tiene suscripción y «Mostrar contraseña» en `/barista`. En la base de producción el canje abre el 2 de enero a las 00:00 y cierra el 31 a las 23:59 de Santiago
 - [x] Suscriptores de Orquesty (2026-12-29): segmento en Klaviyo, tabla `orquesty_subscribers`, `subscription_status()`, función `orquesty-sync` y flujo de n8n cada hora; pruebas SQL en un Postgres local
 - [x] Orquesty en producción (2026-12-29): migración aplicada, `orquesty-sync`, `benefit` y `venue` desplegadas, flujo de n8n publicado; los 13 suscriptores vigentes en Shopify quedaron activos en Dripo
+- [x] Suscriptores nuevos de Orquesty en menos de un minuto: aviso de orden pagada de Shopify -> `orquesty-sync` (`add`)
 - [ ] Enero: reemplazar el flujo temporal por la API o el webhook de Orquesty
 - [ ] Confirmar el horario del viernes de Bourbon (se asumió 9:00 a 20:30)
 - [x] Contraseñas de barista de Andariego y Bourbon creadas (2026-12-29)
