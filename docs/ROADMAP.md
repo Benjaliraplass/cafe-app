@@ -301,7 +301,7 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Producción (2026-12-28): migración aplicada y función `benefit` v4 desplegada. Con las 416 cuentas reales: nadie ve nada hasta el 1 de enero; el 2 de enero 289 la tienen disponible y 127 bloqueada (sin suscripción activa); el 1 de febrero desaparece. La app anterior sigue funcionando
 - [x] Merge a `main` (2026-12-28, PR 20): páginas publicadas; con sesión real la lista está vacía hasta el 2 de enero
 - [x] Beneficio de Bourbon Coffee Roasters (Ñuñoa, 2 al 31 de enero de 2027): migración `20261229120000_beneficio_bourbon.sql` y prueba de los dos a la vez
-- [ ] Aplicar en producción la migración de Bourbon
+- [x] Migración de Bourbon aplicada en producción (2026-12-29): el 2 de enero 291 de 421 cuentas tendrán disponibles los dos beneficios; hasta entonces no se ven
 - [ ] Confirmar el horario del viernes de Bourbon (se asumió 9:00 a 20:30)
 - [ ] Contraseña del barista de Bourbon y teléfono del local en dripocoffee.com/barista
 - [ ] Contraseña del barista de Andariego (Admin → Beneficios → Locales) y teléfono del local en dripocoffee.com/barista con la cámara permitida
