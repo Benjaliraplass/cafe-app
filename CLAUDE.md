@@ -84,6 +84,7 @@ supabase/
   functions/benefit/               beneficios del usuario (list/get) + token del QR (HMAC, secret BENEFIT_QR_SECRET)
   functions/venue/                 pantalla del barista: login del local, escanear (verifica) y confirmar (canjea)
   functions/ventipay-sync/         suscriptores activos de Ventipay -> ventipay_subscribers + allowlist; pg_cron cada 3 h (secret VENTIPAY_API_KEY)
+  functions/orquesty-sync/         suscriptores nuevos (Orquesty): segmento de Klaviyo RfhCeH + n8n cada hora -> orquesty_subscribers + allowlist; temporal hasta su API (secret SYNC_KEY)
   functions/_shared/               http.ts (CORS, utilidades), ventipay.ts (cliente de la API), benefit.ts (token y consulta en vivo)
 netlify/edge-functions/og.ts   meta tags Open Graph para /r/* y /c/* (lee Supabase con la clave pública)
 scripts/kb_seed.py     xlsx + JSON de `docs/kb/` -> `supabase/seed/kb_2026_11.sql` (tablas kb_sources, kb_methods, kb_recipes, kb_recipe_steps, kb_rules; ver SPEC §9)

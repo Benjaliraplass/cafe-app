@@ -48,7 +48,7 @@ export async function verifyQrToken(token: string): Promise<TokenCheck> {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Estado de suscripción de un correo: tabla local y, si no aparece como activo, Ventipay en vivo.
+// Estado de suscripción de un correo: Orquesty (pedidos recientes), tabla local de Ventipay y, si no aparece como activo, Ventipay en vivo.
 // Cubre suscriptores nuevos y pagos recientes. Un resultado no activo en vivo se reutiliza 2 minutos.
 // ---------------------------------------------------------------------------------------------------------
 export interface SubscriberState {
@@ -57,6 +57,11 @@ export interface SubscriberState {
 }
 
 export async function ensureSubscriber(admin: SupabaseClient, email: string): Promise<SubscriberState> {
+  // Suscriptores nuevos (Orquesty): su lista es local, no hace falta preguntarle a Ventipay.
+  const { data: orquesty, error: orquestyError } = await admin.rpc("orquesty_active", { p_email: email });
+  if (orquestyError) console.error("ensureSubscriber: orquesty_active", orquestyError.message);
+  if (orquesty === true) return { status: "active", verifyFailed: false };
+
   const { data: row } = await admin
     .from("ventipay_subscribers")
     .select("status, source, synced_at")
