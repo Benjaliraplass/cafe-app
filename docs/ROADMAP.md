@@ -305,7 +305,7 @@ Decisión: lanzar a clientes de Tostado Club (cualquiera con una compra) y que s
 - [x] Los dos beneficios se anuncian desde el 2026-12-29 (`visible_from` vacío en producción): los ven las 421 cuentas en Inicio y Beneficios con la etiqueta «Próximamente · 2 de enero»; se canjean desde el 2 de enero y solo con suscripción activa
 - [x] Tarjetas con botón «Canjear» o «Ver más»; en la ficha, el botón se ve deshabilitado hasta la fecha de inicio y los beneficios se recargan al volver a la app
 - [x] Revisión de la experiencia (2026-12-29): aviso de inicio unificado junto al botón, vigencia sin repetir el año, paso extra en «Cómo usarlo» para quien no tiene suscripción y «Mostrar contraseña» en `/barista`. En la base de producción el canje abre el 2 de enero a las 00:00 y cierra el 31 a las 23:59 de Santiago
-- [x] Suscriptores de Orquesty (2026-12-29): tabla `orquesty_orders`, `subscription_status()`, función `orquesty-sync` y flujo de n8n cada hora; pruebas SQL en un Postgres local
+- [x] Suscriptores de Orquesty (2026-12-29): segmento en Klaviyo, tabla `orquesty_subscribers`, `subscription_status()`, función `orquesty-sync` y flujo de n8n cada hora; pruebas SQL en un Postgres local
 - [ ] Orquesty en producción: aplicar la migración, desplegar `orquesty-sync`, `benefit` y `venue`, publicar el flujo y comparar con Shopify
 - [ ] Enero: reemplazar el flujo temporal por la API o el webhook de Orquesty
 - [ ] Confirmar el horario del viernes de Bourbon (se asumió 9:00 a 20:30)

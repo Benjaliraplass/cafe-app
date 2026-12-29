@@ -8,9 +8,8 @@ declare
   v_both uuid := gen_random_uuid();
   v_b uuid;
   v_r jsonb;
-  t_compra timestamptz := '2026-12-28 18:00:00-03';
-  t_uso timestamptz := '2027-01-10 12:00:00-03';
 begin
+  delete from public.orquesty_subscribers;
   insert into public.benefits (slug, name, active) values ('prueba-orquesty', 'Prueba', true) returning id into v_b;
   insert into auth.users (id, email, aud, role) values
     (v_new, 'prueba.orquesty@dripo.test', 'authenticated', 'authenticated'),
@@ -19,37 +18,33 @@ begin
   insert into public.ventipay_subscribers (email, status, source) values
     ('prueba.orquesty@dripo.test', 'none', 'live'), ('prueba.ambos@dripo.test', 'canceled', 'live');
 
-  assert (select state from public.benefit_evaluate(v_new, v_b, t_uso)) = 'no_subscription', 'antes de comprar: bloqueado';
+  assert (select state from public.benefit_evaluate(v_new, v_b)) = 'no_subscription', 'antes de comprar: bloqueado';
 
-  v_r := public.orquesty_apply(jsonb_build_array(
-    jsonb_build_object('order_id', 't1', 'order_name', '#T1', 'email', ' Prueba.Orquesty@dripo.test ', 'placed_at', t_compra),
-    jsonb_build_object('order_id', 't2', 'order_name', '#T2', 'email', 'prueba.ambos@dripo.test', 'placed_at', t_compra)));
-  assert (v_r ->> 'orders')::int = 2, 'guarda dos pedidos';
-  assert (select state from public.benefit_evaluate(v_new, v_b, t_uso)) = 'available', 'Orquesty activo: puede canjear';
-  assert (select state from public.benefit_evaluate(v_both, v_b, t_uso)) = 'available', 'canceló Ventipay y pasó a Orquesty: puede';
+  v_r := public.orquesty_apply(array[' Prueba.Orquesty@dripo.test ', 'prueba.orquesty@dripo.test', 'prueba.ambos@dripo.test', '', null]);
+  assert (v_r ->> 'active')::int = 2, 'normaliza y no repite';
+  assert (select state from public.benefit_evaluate(v_new, v_b)) = 'available', 'Orquesty activo: puede canjear';
+  assert (select state from public.benefit_evaluate(v_both, v_b)) = 'available', 'canceló Ventipay y pasó a Orquesty: puede';
   assert exists (select 1 from public.allowlist where email = 'prueba.orquesty@dripo.test' and source = 'orquesty'), 'puede crear cuenta';
 
-  -- Vence sin renovación y vuelve con el pedido siguiente
-  assert public.subscription_status('prueba.orquesty@dripo.test', t_compra + interval '34 days') = 'active', 'día 34: activo';
-  assert public.subscription_status('prueba.orquesty@dripo.test', t_compra + interval '36 days') = 'none', 'día 36 sin renovar: no';
-  perform public.orquesty_apply(jsonb_build_array(jsonb_build_object(
-    'order_id', 't3', 'email', 'prueba.orquesty@dripo.test', 'placed_at', t_compra + interval '31 days')));
-  assert public.subscription_status('prueba.orquesty@dripo.test', t_compra + interval '36 days') = 'active', 'renovó: activo';
+  -- Lista vacía o a medias: no se bloquea a nadie
+  perform public.orquesty_apply('{}');
+  assert public.orquesty_active('prueba.ambos@dripo.test'), 'lista vacía: todo sigue igual';
 
-  -- Anulado: deja de contar, aunque el evento de compra se vuelva a leer después
-  perform public.orquesty_apply(jsonb_build_array(
-    jsonb_build_object('order_id', 't2', 'email', 'prueba.ambos@dripo.test', 'placed_at', t_compra),
-    jsonb_build_object('order_id', 't2', 'email', 'prueba.ambos@dripo.test', 'placed_at', t_compra, 'cancelled_at', t_compra)));
-  perform public.orquesty_apply(jsonb_build_array(
-    jsonb_build_object('order_id', 't2', 'email', 'prueba.ambos@dripo.test', 'placed_at', t_compra)));
-  assert (select state from public.benefit_evaluate(v_both, v_b, t_uso)) = 'inactive_subscription', 'pedido anulado: bloqueado';
+  -- Deja de venir (anuló o no renovó) y después vuelve
+  v_r := public.orquesty_apply(array['prueba.orquesty@dripo.test']);
+  assert (v_r ->> 'demoted')::int = 1, 'uno deja de estar activo';
+  assert (select state from public.benefit_evaluate(v_both, v_b)) = 'inactive_subscription', 'ya no viene: bloqueado';
+  perform public.orquesty_apply(array['prueba.orquesty@dripo.test', 'prueba.ambos@dripo.test']);
+  assert (select state from public.benefit_evaluate(v_both, v_b)) = 'available', 'volvió: puede';
 
   -- Ventipay sigue igual y nadie llega a la tabla desde la app
+  perform public.orquesty_apply(array['prueba.orquesty@dripo.test']);
   update public.ventipay_subscribers set status = 'active' where email = 'prueba.ambos@dripo.test';
-  assert (select state from public.benefit_evaluate(v_both, v_b, t_uso)) = 'available', 'activo en Ventipay: puede';
-  assert not has_table_privilege('authenticated', 'public.orquesty_orders', 'select'), 'tabla cerrada';
-  assert not has_function_privilege('authenticated', 'public.orquesty_apply(jsonb)', 'execute'), 'función cerrada';
-  assert not has_function_privilege('anon', 'public.subscription_status(text, timestamptz)', 'execute'), 'función cerrada';
+  assert (select state from public.benefit_evaluate(v_both, v_b)) = 'available', 'activo en Ventipay: puede';
+  assert not has_table_privilege('authenticated', 'public.orquesty_subscribers', 'select'), 'tabla cerrada';
+  assert not has_function_privilege('authenticated', 'public.orquesty_apply(text[])', 'execute'), 'función cerrada';
+  assert not has_function_privilege('anon', 'public.subscription_status(text)', 'execute'), 'función cerrada';
+  raise notice 'suscriptores_orquesty_test: todas las pruebas pasaron';
 end $$;
 
 rollback;

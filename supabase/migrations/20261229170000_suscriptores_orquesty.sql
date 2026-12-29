@@ -1,83 +1,72 @@
 -- Suscriptores de Orquesty (2026-12-29). Solución temporal hasta conectar la API o el webhook de Orquesty.
 --
 -- Las suscripciones nuevas se venden por Orquesty; las antiguas siguen en Ventipay. Orquesty crea un pedido en
--- Shopify por cada cobro (canal "Orquesty - Tostado Club", etiqueta ORQUESTY) y Shopify lo copia a Klaviyo.
--- n8n lee esos eventos cada hora y los manda a la Edge Function orquesty-sync, que los guarda aquí.
+-- Shopify por cada cobro (canal "Orquesty - Tostado Club") y Shopify lo copia a Klaviyo. Un segmento de Klaviyo
+-- junta a quienes compraron una suscripción por ese canal en los últimos 35 días y no anularon; n8n lo lee cada
+-- hora y manda la lista completa a la Edge Function orquesty-sync, que la guarda aquí.
 --
--- Regla: un correo está activo si tiene un pedido de suscripción de Orquesty no anulado en los últimos 35 días
--- (un mes más unos días de margen para la renovación). Quien cancela conserva el beneficio hasta que se cumple ese plazo.
 -- Va en una tabla aparte porque ventipay-sync marca 'stale' a todo activo que no venga de Ventipay.
 
-create table if not exists public.orquesty_orders (
-  order_id text primary key,
-  order_name text,
-  email text not null check (email = lower(btrim(email))),
-  placed_at timestamptz not null,
-  cancelled_at timestamptz,
-  updated_at timestamptz not null default now()
+create table if not exists public.orquesty_subscribers (
+  email text primary key check (email = lower(btrim(email))),
+  active boolean not null default true,
+  first_seen_at timestamptz not null default now(),
+  synced_at timestamptz not null default now()
 );
-create index if not exists orquesty_orders_email_idx on public.orquesty_orders (email, placed_at desc);
-alter table public.orquesty_orders enable row level security;
-revoke all on public.orquesty_orders from anon, authenticated;
-comment on table public.orquesty_orders is
-  'Pedidos de suscripción de Orquesty (Shopify -> Klaviyo -> n8n -> orquesty-sync). Sin políticas: solo service role.';
+alter table public.orquesty_subscribers enable row level security;
+revoke all on public.orquesty_subscribers from anon, authenticated;
+comment on table public.orquesty_subscribers is
+  'Suscriptores de Orquesty (Shopify -> segmento de Klaviyo -> n8n -> orquesty-sync). Sin políticas: solo service role.';
 
-create or replace function public.orquesty_active(p_email text, p_at timestamptz default now())
+create or replace function public.orquesty_active(p_email text)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from public.orquesty_orders o
-    where o.email = lower(btrim(p_email))
-      and o.cancelled_at is null
-      and o.placed_at > p_at - interval '35 days'
-  )
+  select exists (select 1 from public.orquesty_subscribers o where o.email = lower(btrim(p_email)) and o.active)
 $$;
-revoke execute on function public.orquesty_active(text, timestamptz) from public, anon, authenticated;
-grant execute on function public.orquesty_active(text, timestamptz) to service_role;
+revoke execute on function public.orquesty_active(text) from public, anon, authenticated;
+grant execute on function public.orquesty_active(text) to service_role;
 
 -- Estado de un correo sumando las dos fuentes: basta estar activo en una. Null = no aparece en ninguna.
-create or replace function public.subscription_status(p_email text, p_at timestamptz default now())
+create or replace function public.subscription_status(p_email text)
 returns text language sql stable security definer set search_path = '' as $$
   select case
-    when public.orquesty_active(p_email, p_at) then 'active'
+    when public.orquesty_active(p_email) then 'active'
     else (select s.status from public.ventipay_subscribers s where s.email = lower(btrim(p_email)))
   end
 $$;
-revoke execute on function public.subscription_status(text, timestamptz) from public, anon, authenticated;
-grant execute on function public.subscription_status(text, timestamptz) to service_role;
+revoke execute on function public.subscription_status(text) from public, anon, authenticated;
+grant execute on function public.subscription_status(text) to service_role;
 
--- Guarda los pedidos y abre la puerta de entrada a Dripo. Idempotente; una anulación nunca se deshace.
-create or replace function public.orquesty_apply(p_orders jsonb)
+-- Recibe la lista completa de suscriptores activos y abre la puerta de entrada a Dripo (allowlist).
+-- Quien ya no viene deja de estar activo, salvo que la lista traiga menos de la mitad de los que había
+-- (o venga vacía): probablemente la lectura llegó a medias.
+create or replace function public.orquesty_apply(p_emails text[])
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  v_orders int;
+  v_emails text[] := array(select distinct lower(btrim(e)) from unnest(p_emails) e where btrim(coalesce(e, '')) <> '');
+  v_prev int := (select count(*) from public.orquesty_subscribers where active);
   v_allow int;
+  v_demoted int := 0;
 begin
-  insert into public.orquesty_orders as t (order_id, order_name, email, placed_at, cancelled_at)
-  select x.order_id, max(x.order_name), max(lower(btrim(x.email))), min(x.placed_at), max(x.cancelled_at)
-  from jsonb_to_recordset(p_orders)
-    as x(order_id text, order_name text, email text, placed_at timestamptz, cancelled_at timestamptz)
-  where x.order_id is not null and x.placed_at is not null and btrim(coalesce(x.email, '')) <> ''
-  group by x.order_id
-  on conflict (order_id) do update
-    set email = excluded.email,
-        cancelled_at = coalesce(t.cancelled_at, excluded.cancelled_at),
-        updated_at = now();
-  get diagnostics v_orders = row_count;
+  insert into public.orquesty_subscribers as t (email)
+  select unnest(v_emails)
+  on conflict (email) do update set active = true, synced_at = now();
 
-  insert into public.allowlist (email, source)
-  select distinct o.email, 'orquesty' from public.orquesty_orders o where public.orquesty_active(o.email)
-  on conflict (email) do nothing;
+  if cardinality(v_emails) > 0 and cardinality(v_emails) * 2 >= v_prev then
+    update public.orquesty_subscribers set active = false where active and email <> all (v_emails);
+    get diagnostics v_demoted = row_count;
+  end if;
+
+  insert into public.allowlist (email, source) select unnest(v_emails), 'orquesty' on conflict (email) do nothing;
   get diagnostics v_allow = row_count;
 
   return jsonb_build_object(
-    'orders', v_orders,
-    'allowlist_added', v_allow,
-    'active', (select count(distinct o.email) from public.orquesty_orders o where public.orquesty_active(o.email))
+    'active', (select count(*) from public.orquesty_subscribers where active),
+    'demoted', v_demoted, 'allowlist_added', v_allow
   );
 end;
 $$;
-revoke execute on function public.orquesty_apply(jsonb) from public, anon, authenticated;
-grant execute on function public.orquesty_apply(jsonb) to service_role;
+revoke execute on function public.orquesty_apply(text[]) from public, anon, authenticated;
+grant execute on function public.orquesty_apply(text[]) to service_role;
 
 -- Las dos funciones que siguen son las de 20261228150000 con un solo cambio: leen subscription_status().
 create or replace function public.benefit_evaluate(p_user uuid, p_benefit uuid, p_at timestamptz default now())
@@ -94,7 +83,7 @@ declare
 begin
   select * into v_b from public.benefits where id = p_benefit;
   select lower(btrim(u.email)) into v_email from auth.users u where u.id = p_user;
-  v_sub := public.subscription_status(v_email, p_at); -- Ventipay u Orquesty; null si no aparece en ninguna
+  v_sub := public.subscription_status(v_email); -- Ventipay u Orquesty; null si no aparece en ninguna
 
   if v_b.id is null or not v_b.active
      or (v_b.ends_on is not null and v_today > v_b.ends_on)
